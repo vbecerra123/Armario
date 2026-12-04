@@ -1,4 +1,5 @@
 import { supabase, $, montarNav, leerPrefs } from './app.js'
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 montarNav('asistente')
 
@@ -71,16 +72,11 @@ async function enviar(texto) {
   bajar()
 
   try {
-    const { data, error } = await supabase.functions.invoke('asistente', {
-      body: { mensajes: mensajes.map(({ role, content }) => ({ role, content })), detalle: leerPrefs().detalle },
+    const data = await preguntar(estado => {
+      escribiendo.classList.add('con-estado')
+      escribiendo.innerHTML = '<i></i><i></i><i></i><span></span>'
+      escribiendo.querySelector('span').textContent = estado
     })
-    if (error) {
-      let cuerpo = null
-      try { cuerpo = await error.context?.json?.() } catch { /* sin cuerpo */ }
-      throw new Error(cuerpo?.codigo === 'sin_llave'
-        ? 'El asistente aún no está configurado. Falta la llave gratuita del modelo (mira el README, sección "Asistente").'
-        : cuerpo?.error || 'No pude conectarme con el asistente. Revisa tu internet e intenta de nuevo.')
-    }
     const suyo = { role: 'assistant', content: data.respuesta, herramientas: data.herramientas ?? [] }
     mensajes.push(suyo)
     escribiendo.remove(); pintar(suyo)
@@ -95,6 +91,56 @@ async function enviar(texto) {
     $('#btn-enviar').disabled = false
     bajar(); entrada.focus()
   }
+}
+
+const AVANCE = {
+  clima: 'Mirando el clima…', registrar_dia: 'Anotando tu día…', listar_prendas: 'Revisando tu armario…',
+  resumen_armario: 'Resumiendo tu armario…', generar_combinaciones: 'Armando combinaciones…', historial: 'Revisando tu historial…',
+  proponer_outfit: 'Guardando el outfit…', ver_catalogos: 'Revisando los catálogos…', agregar_prenda: 'Agregando la prenda…',
+  editar_prenda: 'Actualizando la prenda…', registrar_uso: 'Guardando en tu historial…', responder_sugerencia: 'Guardando tu respuesta…',
+  actualizar_perfil: 'Actualizando tu perfil…',
+}
+
+/** Llama a la función con streaming y va avisando el avance; devuelve { respuesta, herramientas }. */
+async function preguntar(alAvanzar) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) { location.replace('./index.html'); throw new Error('Tu sesión venció.') }
+  let r
+  try {
+    r = await fetch(`${SUPABASE_URL}/functions/v1/asistente`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ mensajes: mensajes.map(({ role, content }) => ({ role, content })), detalle: leerPrefs().detalle, stream: true }),
+      signal: AbortSignal.timeout(150_000),
+    })
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'El asistente tardó demasiado. Intenta de nuevo.' : 'No pude conectarme con el asistente. Revisa tu internet e intenta de nuevo.')
+  }
+  if (!r.ok) {
+    const cuerpo = await r.json().catch(() => null)
+    throw new Error(cuerpo?.codigo === 'sin_llave'
+      ? 'El asistente aún no está configurado. Falta la llave gratuita del modelo (mira el README, sección "Asistente").'
+      : cuerpo?.error || 'No pude conectarme con el asistente. Intenta de nuevo.')
+  }
+  const lector = r.body.pipeThrough(new TextDecoderStream()).getReader()
+  let pendiente = '', vueltas = 0
+  while (true) {
+    const { value, done } = await lector.read()
+    if (done) break
+    pendiente += value
+    let corte
+    while ((corte = pendiente.indexOf('\n')) >= 0) {
+      const linea = pendiente.slice(0, corte).trim()
+      pendiente = pendiente.slice(corte + 1)
+      if (!linea) continue
+      const e = JSON.parse(linea)
+      if (e.tipo === 'pensando') alAvanzar(vueltas++ ? 'Preparando tu respuesta…' : 'Pensando…')
+      else if (e.tipo === 'herramientas') alAvanzar(AVANCE[e.nombres[0]] ?? 'Consultando tu armario…')
+      else if (e.tipo === 'fin') { console.debug('asistente ms', e.ms); return e }
+      else if (e.tipo === 'error') throw new Error(e.error)
+    }
+  }
+  throw new Error('Se cortó la conexión con el asistente. Intenta de nuevo.')
 }
 
 // ------------------------------------------------------------------ pintar

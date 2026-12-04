@@ -2,23 +2,32 @@
 // Recibe la conversación, se conecta al servidor MCP con el token de la persona
 // (así RLS la limita a su ropa) y deja que un modelo con plan gratuito decida
 // qué herramientas usar. El modelo se cambia con variables, sin tocar código:
-//   LLM_API_KEY   llave del proveedor (obligatoria)
-//   LLM_BASE_URL  API compatible con OpenAI (por defecto Gemini)
-//   LLM_MODEL     modelo (por defecto gemini-flash-latest)
+//   LLM_API_KEY    llave del proveedor (obligatoria)
+//   LLM_BASE_URL   API compatible con OpenAI (por defecto Gemini)
+//   LLM_MODEL      modelo (por defecto gemini-flash-latest)
+//   LLM_REASONING  cuánto "piensa" el modelo: none | low | medium | high (por defecto low en Gemini;
+//                  "off" para no enviar el parámetro, por si el proveedor no lo acepta)
+//
+// Con { stream: true } responde en NDJSON (una línea JSON por evento) para que la web
+// muestre el avance: {tipo:'pensando'} · {tipo:'herramientas', nombres} · {tipo:'fin', ...} · {tipo:'error', ...}
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 const MCP_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/mcp`
 const LLM_BASE = (Deno.env.get('LLM_BASE_URL') ?? 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, '')
 const LLM_MODEL = Deno.env.get('LLM_MODEL') ?? 'gemini-flash-latest'
 const LLM_KEY = Deno.env.get('LLM_API_KEY')
+const LLM_REASONING = Deno.env.get('LLM_REASONING') ?? (LLM_BASE.includes('googleapis.com') ? 'low' : 'off')
 
 // No se exponen: ver_fotos devuelve imágenes (el modelo gratis trabaja en texto)
 // y borrar prendas queda solo para la web y Claude, con confirmación explícita.
-const OCULTAS = new Set(['ver_fotos', 'eliminar_prenda'])
+// mi_perfil tampoco: se precarga y va en las instrucciones (ahorra una vuelta del modelo).
+const OCULTAS = new Set(['ver_fotos', 'eliminar_prenda', 'mi_perfil'])
 const MAX_VUELTAS = 6
 const MAX_RESULTADO = 6000
 const MAX_MENSAJES = 12
 const MAX_TEXTO = 2000
+const ESPERA_MCP = 25_000
+const ESPERA_MODELO = 60_000
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -33,60 +42,51 @@ class ErrorHttp extends Error {
 const responder = (cuerpo: unknown, estado = 200) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-// --------------------------------------------------------------- cliente MCP mínimo (HTTP streamable)
 // deno-lint-ignore no-explicit-any
 type Json = any
 
+// Las herramientas y las instrucciones son iguales para todos: se guardan mientras la función siga activa.
+let cache: { funciones: Json[]; instrucciones: string; version: string } | null = null
+
+// --------------------------------------------------------------- cliente MCP mínimo (HTTP streamable, sin estado)
 class ClienteMcp {
   private id = 0
-  private sesion: string | null = null
-  private version: string | null = null
-  instrucciones = ''
+  constructor(private token: string, private version = '2025-06-18') {}
 
-  constructor(private token: string) {}
-
-  private async enviar(method: string, params: Json, notificacion = false): Promise<Json> {
-    const id = notificacion ? undefined : ++this.id
-    const r = await fetch(MCP_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        Authorization: `Bearer ${this.token}`,
-        ...(this.sesion ? { 'Mcp-Session-Id': this.sesion } : {}),
-        ...(this.version ? { 'Mcp-Protocol-Version': this.version } : {}),
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(id ? { id } : {}) }),
-    })
+  private async enviar(method: string, params: Json): Promise<Json> {
+    const id = ++this.id
+    let r: Response
+    try {
+      r = await fetch(MCP_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${this.token}`,
+          'Mcp-Protocol-Version': this.version,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+        signal: AbortSignal.timeout(ESPERA_MCP),
+      })
+    } catch (e) {
+      throw new Error((e as Error).name === 'TimeoutError' ? `El servidor MCP no respondió a tiempo (${method}).` : (e as Error).message)
+    }
     if (r.status === 401 || r.status === 403) throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.')
-    this.sesion = r.headers.get('Mcp-Session-Id') ?? this.sesion
-    if (notificacion) { await r.body?.cancel(); return }
     if (!r.ok) throw new Error(`El servidor MCP respondió ${r.status}: ${(await r.text()).slice(0, 200)}`)
 
-    let mensaje: Json
-    if ((r.headers.get('Content-Type') ?? '').includes('text/event-stream')) {
-      for (const linea of (await r.text()).split('\n')) {
-        if (!linea.startsWith('data:')) continue
-        const m = JSON.parse(linea.slice(5))
-        if (m.id === id) mensaje = m
-      }
-    } else {
-      mensaje = await r.json()
-    }
-    if (!mensaje) throw new Error(`Sin respuesta del MCP a ${method}`)
+    const mensaje = (r.headers.get('Content-Type') ?? '').includes('text/event-stream') ? await leerSse(r, id) : await r.json()
     if (mensaje.error) throw new Error(mensaje.error.message)
     return mensaje.result
   }
 
   async iniciar() {
     const r = await this.enviar('initialize', {
-      protocolVersion: '2025-06-18',
+      protocolVersion: this.version,
       capabilities: {},
-      clientInfo: { name: 'armario-web', version: '1.0.0' },
+      clientInfo: { name: 'armario-web', version: '1.1.0' },
     })
-    this.version = r.protocolVersion
-    this.instrucciones = r.instructions ?? ''
-    await this.enviar('notifications/initialized', {}, true)
+    this.version = r.protocolVersion ?? this.version
+    return { instrucciones: r.instructions ?? '', version: this.version }
   }
 
   async herramientas(): Promise<Json[]> {
@@ -100,6 +100,30 @@ class ClienteMcp {
       .join('\n')
     return (r.isError ? `Error: ${texto}` : texto).slice(0, MAX_RESULTADO)
   }
+}
+
+/** Lee un stream SSE hasta encontrar la respuesta con ese id y lo cierra (no espera a que el servidor lo cierre). */
+async function leerSse(r: Response, id: number): Promise<Json> {
+  const lector = r.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let pendiente = ''
+  try {
+    while (true) {
+      const { value, done } = await lector.read()
+      if (done) break
+      pendiente += value
+      let corte
+      while ((corte = pendiente.indexOf('\n')) >= 0) {
+        const linea = pendiente.slice(0, corte).trim()
+        pendiente = pendiente.slice(corte + 1)
+        if (!linea.startsWith('data:')) continue
+        const m = JSON.parse(linea.slice(5))
+        if (m.id === id) return m
+      }
+    }
+  } finally {
+    lector.cancel().catch(() => {})
+  }
+  throw new Error('El servidor MCP cerró la conexión sin responder.')
 }
 
 // --------------------------------------------------------------- esquemas → formato de funciones
@@ -138,11 +162,24 @@ function aFuncion(h: Json) {
 
 // --------------------------------------------------------------- modelo
 async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
-  const r = await fetch(`${LLM_BASE}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_KEY}` },
-    body: JSON.stringify({ model: LLM_MODEL, messages: mensajes, tools: funciones, temperature: 0.6 }),
-  })
+  let r: Response
+  try {
+    r = await fetch(`${LLM_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_KEY}` },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        messages: mensajes,
+        tools: funciones,
+        temperature: 0.6,
+        ...(LLM_REASONING !== 'off' ? { reasoning_effort: LLM_REASONING } : {}),
+      }),
+      signal: AbortSignal.timeout(ESPERA_MODELO),
+    })
+  } catch (e) {
+    if ((e as Error).name === 'TimeoutError') throw new ErrorHttp(504, 'lento', 'El modelo tardó demasiado en responder. Intenta de nuevo.')
+    throw e
+  }
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'Se alcanzó el límite gratuito del asistente por ahora. Espera un minuto y vuelve a intentar.')
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave del asistente (LLM_API_KEY) no es válida.')
   if (!r.ok) throw new Error(`El modelo respondió ${r.status}: ${(await r.text()).slice(0, 300)}`)
@@ -152,23 +189,62 @@ async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
   return m
 }
 
-function sistema(instrucciones: string, detalle: string) {
+function sistema(instrucciones: string, perfil: string, detalle: string) {
   const hoy = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Bogota' })
   return `${instrucciones}
 
 Contexto: estás dentro de la web y app "Armario IA" (no en claude.ai). Hoy es ${hoy}, hora de Bogotá.
+Perfil de la persona (ya cargado, no hace falta pedirlo con herramientas): ${perfil}
 - Responde siempre en español, cercano y claro. ${detalle === 'detallada' ? 'Puedes dar explicaciones completas.' : 'Sé breve: máximo 6 a 8 líneas.'}
 - Usa las herramientas para cualquier dato del armario, el clima o el historial. Nunca inventes prendas.
+- Si necesitas varias herramientas independientes, pídelas todas a la vez en el mismo turno.
 - Si falta un dato clave (por ejemplo qué va a hacer hoy), pregúntalo en una línea antes de proponer.
 - Al proponer outfits, nombra las prendas exactas y en una frase di por qué funcionan. Usa viñetas con "- ".
 - Usa **negritas** solo para nombres de prendas u opciones. No muestres ids ni JSON.
 - No puedes ver ni subir fotos ni borrar prendas aquí: eso se hace en "Mi armario".`
 }
 
+// --------------------------------------------------------------- conversación
+async function conversar(mcp: ClienteMcp, mensajes: Json[], emitir: (e: Json) => void) {
+  const usadas: string[] = []
+  const ms = { modelo: 0, herramientas: 0 }
+  for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
+    emitir({ tipo: 'pensando' })
+    let t = Date.now()
+    const m = await preguntarModelo(mensajes, cache!.funciones)
+    ms.modelo += Date.now() - t
+    mensajes.push(m)
+    if (!m.tool_calls?.length) {
+      return { respuesta: (m.content ?? '').trim() || 'No tengo una respuesta para eso. ¿Me lo dices de otra forma?', herramientas: usadas, ms }
+    }
+    const nombres = m.tool_calls.map((l: Json) => l.function?.name)
+    emitir({ tipo: 'herramientas', nombres })
+    t = Date.now()
+    // Las herramientas que pide en un mismo turno se ejecutan en paralelo.
+    const resultados = await Promise.all(m.tool_calls.map(async (llamada: Json) => {
+      const nombre = llamada.function?.name
+      if (OCULTAS.has(nombre)) return 'Error: esa herramienta no está disponible aquí.'
+      try {
+        return await mcp.llamar(nombre, JSON.parse(llamada.function.arguments || '{}'))
+      } catch (e) {
+        if (e instanceof ErrorHttp) throw e
+        return `Error: ${(e as Error).message}`
+      }
+    }))
+    ms.herramientas += Date.now() - t
+    m.tool_calls.forEach((llamada: Json, i: number) => {
+      usadas.push(llamada.function?.name)
+      mensajes.push({ role: 'tool', tool_call_id: llamada.id, name: llamada.function?.name, content: resultados[i] })
+    })
+  }
+  return { respuesta: 'Me enredé consultando tu armario. ¿Puedes preguntarlo de forma más concreta?', herramientas: usadas, ms }
+}
+
 // --------------------------------------------------------------- servidor
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return responder({ error: 'Usa POST.' }, 405)
+  const inicio = Date.now()
 
   try {
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
@@ -182,37 +258,47 @@ Deno.serve(async (req) => {
       .map((m: Json) => ({ role: m.role, content: m.content.slice(0, MAX_TEXTO) }))
     if (!historial.length || historial.at(-1).role !== 'user') throw new ErrorHttp(400, 'sin_pregunta', 'Escribe una pregunta.')
 
-    // Primero el MCP: valida la sesión antes de gastar cupo del modelo.
-    const mcp = new ClienteMcp(token)
-    await mcp.iniciar()
-    const funciones = (await mcp.herramientas()).filter((h) => !OCULTAS.has(h.name)).map(aFuncion)
+    // Antes de gastar cupo del modelo: el perfil valida la sesión (401 si no es válida).
+    // En paralelo, la primera vez, se cargan las herramientas y las instrucciones.
+    const mcp = new ClienteMcp(token, cache?.version)
+    const [perfil] = await Promise.all([
+      mcp.llamar('mi_perfil', {}).catch((e) => {
+        if (e instanceof ErrorHttp) throw e
+        return '(no se pudo cargar; si lo necesitas, pregúntalo)'
+      }),
+      cache ? null : (async () => {
+        const [{ instrucciones, version }, herramientas] = await Promise.all([mcp.iniciar(), mcp.herramientas()])
+        cache = { instrucciones, version, funciones: herramientas.filter((h) => !OCULTAS.has(h.name)).map(aFuncion) }
+      })(),
+    ])
+    const msMcp = Date.now() - inicio
+    const mensajes: Json[] = [{ role: 'system', content: sistema(cache!.instrucciones, perfil, cuerpo.detalle) }, ...historial]
 
-    const mensajes: Json[] = [{ role: 'system', content: sistema(mcp.instrucciones, cuerpo.detalle) }, ...historial]
-    const usadas: string[] = []
-
-    for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-      const m = await preguntarModelo(mensajes, funciones)
-      mensajes.push(m)
-      if (!m.tool_calls?.length) {
-        return responder({ respuesta: (m.content ?? '').trim() || 'No tengo una respuesta para eso. ¿Me lo dices de otra forma?', herramientas: usadas })
-      }
-      for (const llamada of m.tool_calls) {
-        const nombre = llamada.function?.name
-        let resultado: string
-        if (OCULTAS.has(nombre)) resultado = 'Error: esa herramienta no está disponible aquí.'
-        else {
-          try {
-            resultado = await mcp.llamar(nombre, JSON.parse(llamada.function.arguments || '{}'))
-          } catch (e) {
-            if (e instanceof ErrorHttp) throw e
-            resultado = `Error: ${(e as Error).message}`
-          }
-        }
-        usadas.push(nombre)
-        mensajes.push({ role: 'tool', tool_call_id: llamada.id, name: nombre, content: resultado })
-      }
+    if (!cuerpo.stream) {
+      const r = await conversar(mcp, mensajes, () => {})
+      return responder({ ...r, ms: { ...r.ms, inicio: msMcp, total: Date.now() - inicio } })
     }
-    return responder({ respuesta: 'Me enredé consultando tu armario. ¿Puedes preguntarlo de forma más concreta?', herramientas: usadas })
+
+    const codificar = new TextEncoder()
+    const stream = new ReadableStream({
+      async start(ctrl) {
+        const emitir = (e: Json) => ctrl.enqueue(codificar.encode(JSON.stringify(e) + '\n'))
+        try {
+          const r = await conversar(mcp, mensajes, emitir)
+          const ms = { ...r.ms, inicio: msMcp, total: Date.now() - inicio }
+          console.log('asistente', JSON.stringify({ herramientas: r.herramientas, ms }))
+          emitir({ tipo: 'fin', ...r, ms })
+        } catch (e) {
+          console.error(e)
+          emitir(e instanceof ErrorHttp
+            ? { tipo: 'error', error: e.message, codigo: e.codigo }
+            : { tipo: 'error', error: 'El asistente tuvo un problema. Intenta de nuevo.', detalle: (e as Error).message })
+        } finally {
+          ctrl.close()
+        }
+      },
+    })
+    return new Response(stream, { headers: { ...CORS, 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache' } })
   } catch (e) {
     if (e instanceof ErrorHttp) return responder({ error: e.message, codigo: e.codigo }, e.estado)
     console.error(e)

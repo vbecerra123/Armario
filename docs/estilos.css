@@ -312,3 +312,7 @@ body.pagina-chat { padding-bottom: 0; }
 @keyframes rebote { 0%, 80%, 100% { transform: translateY(0); opacity: .5; } 40% { transform: translateY(-6px); opacity: 1; } }
 @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* avance del asistente ("Mirando el clima…") */
+.escribiendo.con-estado { align-items: center; gap: 5px; }
+.escribiendo.con-estado span { margin-left: 8px; font-size: .88rem; color: var(--suave); font-weight: 600; }
