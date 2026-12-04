@@ -132,10 +132,11 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
       : new ErrorHttp(502, 'sin_modelo', 'No pude conectarme con la IA. Intenta de nuevo.')
   }
   const cuerpo = await r.text()
-  console.log('modelo', JSON.stringify({ modelo: MODELO, estado: r.status, ...(r.ok ? {} : { error: cuerpo.slice(0, 300) }) }))
+  console.log('modelo', JSON.stringify({ estado: r.status, ...(r.ok ? {} : { error: cuerpo.slice(0, 300) }) }))
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'La IA está ocupada, intenta en un minuto.')
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave de NVIDIA (NVIDIA_API_KEY) no es válida o venció.')
-  if (r.status === 404) throw new ErrorHttp(500, 'modelo_invalido', `El modelo "${MODELO}" no existe en NVIDIA. Revisa NVIDIA_VLM_MODEL.`)
+  // sin mostrar el valor del secreto: nunca se devuelve al cliente
+  if (r.status === 404) throw new ErrorHttp(500, 'modelo_invalido', 'El modelo configurado no existe en NVIDIA. Revisa el secreto NVIDIA_VLM_MODEL.')
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo analizar la foto. Llena los datos a mano.')
   const j = JSON.parse(cuerpo)
   const contenido = j?.choices?.[0]?.message?.content
