@@ -34,6 +34,13 @@
       <div class="foto-campo">
         <img id="vista-foto" alt="" hidden>
         <div id="sin-foto" class="sin-foto">Sin foto</div>
+        <div class="fila-botones" id="acciones-foto" hidden>
+          <button type="button" class="secundario" id="btn-ia">✨ Mejorar con IA</button>
+          <button type="button" class="secundario" id="btn-original" hidden>↺ Original</button>
+        </div>
+        <p class="ayuda" id="estado-foto" aria-live="polite"></p>
+        <button type="button" class="secundario" id="btn-rellenar">🪄 Rellenar con IA</button>
+        <p class="ayuda" id="estado-ia" aria-live="polite"></p>
         <div class="fila-botones">
           <label class="secundario boton-archivo">Tomar foto
             <input type="file" accept="image/*" capture="environment" id="in-camara" hidden>

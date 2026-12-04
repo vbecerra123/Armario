@@ -1,12 +1,12 @@
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 
 import { Boton, Chip, estilos as ui, Mensaje, Pantalla, Tarjeta, Texto } from '@/components/ui'
 import { CALIDEZ, COLORES, ESTADOS, ESTAMPADOS, FORMALIDAD, GRUPOS } from '@/constants/colores'
 import { Espacio, useTema } from '@/constants/theme'
-import { borrarFotos, elegirFoto, subirFoto } from '@/lib/fotos'
+import { analizarPrenda, borrarFotos, elegirFoto, mejorarConIA, subirFoto, type Sugerencia } from '@/lib/fotos'
 import { useSesion } from '@/lib/sesion'
 import { firmarFotos, supabase, traducir } from '@/lib/supabase'
 
@@ -35,6 +35,11 @@ export default function Prenda() {
   const [notas, setNotas] = useState('')
   const [fotoActual, setFotoActual] = useState<{ ruta: string; url?: string } | null>(null)
   const [fotoNueva, setFotoNueva] = useState<string | null>(null)
+  const [fotoOriginal, setFotoOriginal] = useState<string | null>(null) // la foto elegida, sin ningún ajuste
+  const [mejorandoIA, setMejorandoIA] = useState(false)
+  const [analizando, setAnalizando] = useState(false)
+  const [estadoIA, setEstadoIA] = useState<{ texto: string; ok?: boolean } | null>(null)
+  const turnoIA = useRef(0) // para ignorar respuestas de una foto anterior
   const [msg, setMsg] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -69,10 +74,49 @@ export default function Prenda() {
 
   async function foto(origen: 'camara' | 'galeria') {
     try {
-      const uri = await elegirFoto(origen)
-      if (uri) setFotoNueva(uri)
+      const elegida = await elegirFoto(origen)
+      if (elegida) {
+        setFotoOriginal(elegida.original); setFotoNueva(elegida.mejorada); setMsg('')
+        if (!editando) rellenarConIA(elegida.original) // prenda nueva: sugerir los datos de una vez
+      }
     } catch (e) {
       setMsg((e as Error).message)
+    }
+  }
+
+  async function rellenarConIA(fuente = fotoOriginal ?? fotoNueva ?? fotoActual?.url) {
+    if (!fuente) return
+    const turno = ++turnoIA.current
+    setAnalizando(true); setEstadoIA({ texto: 'Mirando la prenda…' })
+    try {
+      const s = await analizarPrenda(fuente)
+      if (turno !== turnoIA.current) return
+      aplicarSugerencia(s)
+      setEstadoIA({ texto: `✨ Sugerido por IA${s.confianza < 0.6 ? ' (no está muy segura)' : ''}: revisa antes de guardar.`, ok: true })
+    } catch (e) {
+      if (turno === turnoIA.current) setEstadoIA({ texto: (e as Error).message })
+    } finally {
+      if (turno === turnoIA.current) setAnalizando(false)
+    }
+  }
+
+  function aplicarSugerencia(s: Sugerencia) {
+    setNombre((actual) => actual.trim() ? actual : s.nombre_sugerido)
+    setCategoriaId(s.categoria_id); setColores(s.colores); setEstampado(s.estampado)
+    setFormalidad(s.formalidad); setCalidez(s.calidez); setLluvia(s.apta_lluvia)
+    setElegidas(s.ocasiones.map((o) => o.id))
+  }
+
+  async function mejorarIA() {
+    const fuente = fotoOriginal ?? fotoNueva ?? fotoActual?.url
+    if (!fuente) return
+    setMejorandoIA(true); setMsg('')
+    try {
+      setFotoNueva(await mejorarConIA(fuente))
+    } catch (e) {
+      setMsg((e as Error).message)
+    } finally {
+      setMejorandoIA(false)
     }
   }
 
@@ -168,6 +212,20 @@ export default function Prenda() {
             ) : (
               <View style={[estilos.foto, estilos.sinFoto, { borderColor: t.borde }]}><Texto suave>Sin foto</Texto></View>
             )}
+            {vista && (
+              <View style={estilos.fila2}>
+                <Boton texto="✨ Mejorar con IA" variante="secundario" alPresionar={mejorarIA} cargando={mejorandoIA} style={{ flex: 1 }} />
+                {fotoNueva && fotoNueva !== fotoOriginal && !mejorandoIA && (
+                  <Boton texto="↺ Original" variante="secundario" alPresionar={() => setFotoNueva(fotoOriginal)} style={{ flex: 1 }} />
+                )}
+              </View>
+            )}
+            {mejorandoIA && <Texto suave>Quitando el fondo… puede tardar unos 15 segundos.</Texto>}
+            {vista && (
+              <Boton texto="🪄 Rellenar con IA" variante="secundario" alPresionar={() => rellenarConIA()} cargando={analizando}
+                style={{ marginTop: Espacio.dos }} />
+            )}
+            {estadoIA && <Text style={{ color: estadoIA.ok ? t.ok : t.suave, marginTop: Espacio.uno }}>{estadoIA.texto}</Text>}
             <View style={estilos.fila2}>
               <Boton texto="📷 Tomar foto" variante="secundario" alPresionar={() => foto('camara')} style={{ flex: 1 }} />
               <Boton texto="🖼️ Galería" variante="secundario" alPresionar={() => foto('galeria')} style={{ flex: 1 }} />
@@ -242,7 +300,7 @@ export default function Prenda() {
           </Tarjeta>
 
           <Mensaje texto={msg} />
-          <Boton texto={guardando ? 'Guardando…' : 'Guardar'} alPresionar={guardar} cargando={guardando} />
+          <Boton texto={guardando ? 'Guardando…' : 'Guardar'} alPresionar={guardar} cargando={guardando} deshabilitado={mejorandoIA} />
           {editando && <Boton texto="Eliminar prenda" variante="peligro" alPresionar={eliminar} style={{ marginTop: Espacio.tres }} />}
         </>
       )}

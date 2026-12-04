@@ -123,6 +123,43 @@ Ten en cuenta:
 - En el plan gratis, Google puede usar las conversaciones para mejorar sus modelos. No escribas datos sensibles en el chat.
 - El asistente no ve fotos ni borra prendas: eso se hace en *Mi armario*.
 
+---
+
+### 10. Fotos más bonitas
+Cuando alguien toma o elige la foto de una prenda, en la web y en el celular:
+
+- **Ajuste automático (gratis, siempre):** en el mismo dispositivo se corrige el balance de blancos, se estiran los niveles de luz, se aclara un poco si está oscura, se sube levemente la saturación y se enfoca suave. Los topes son bajos para que la prenda conserve su color real. El botón **↺ Original** vuelve a la foto sin tocar.
+- **✨ Mejorar con IA (opcional):** quita el fondo y deja la prenda sola, centrada, sobre fondo blanco, como en una tienda. También sirve para fotos ya guardadas: abre la prenda y pulsa el botón.
+
+Para activar la IA:
+
+1. Aplica la migración del contador diario: `npx supabase db push`.
+2. Usa una llave de Google AI Studio **con facturación activa**. Los modelos de imágenes de Gemini no tienen cupo gratis: cada foto cuesta unos US$0,04–0,07 ([precios](https://ai.google.dev/gemini-api/docs/pricing)). Si no defines `GEMINI_API_KEY`, se usa `LLM_API_KEY`, la llave del asistente.
+   ```bash
+   npx supabase secrets set GEMINI_API_KEY=TU_LLAVE
+   ```
+3. Despliega la función:
+   ```bash
+   npx supabase functions deploy mejorar-foto --no-verify-jwt
+   ```
+
+Secretos opcionales: `IMG_MODEL` (por defecto `gemini-3.1-flash-image-preview`; cámbialo si Google lo retira) y `MEJORAS_POR_DIA` (tope por persona en 24 horas, por defecto 15).
+
+### 11. Rellenar los datos de la prenda con IA (gratis, NVIDIA)
+Al elegir la foto de una prenda nueva, la IA sugiere tipo, colores, estampado, formalidad, calidez, si sirve para lluvia, ocasiones y un nombre. No guarda nada: la persona revisa y pulsa Guardar. También está el botón **🪄 Rellenar con IA** para usarlo cuando quieras, incluso al editar. Las personas que usan la app no configuran nada: la llave es tuya y vive en el servidor.
+
+1. En [build.nvidia.com](https://build.nvidia.com) crea la llave (vigencia de 12 meses) y elige un modelo de visión con **Free Endpoint**. Copia el id exacto del ejemplo de código de su página (`"model": "..."`).
+2. Guarda los secretos tú mismo en tu terminal:
+   ```powershell
+   npx supabase secrets set NVIDIA_API_KEY=nvapi-TU_LLAVE
+   npx supabase secrets set NVIDIA_VLM_MODEL=ID_DEL_MODELO
+   ```
+3. Despliega: `npx supabase functions deploy analizar-prenda --no-verify-jwt`
+
+Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
+
+En el celular, el ajuste automático usa Skia (`@shopify/react-native-skia`), que tiene código nativo: hay que generar una build nueva con EAS; Expo Go no sirve.
+
 ## Herramientas del servidor MCP
 
 | Herramienta | Para qué |

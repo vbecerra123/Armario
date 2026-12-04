@@ -10,3 +10,11 @@ import_map = "./functions/mcp/deno.json"
 [functions.asistente]
 # La función valida la sesión contra el MCP antes de usar el modelo, y maneja CORS ella misma.
 verify_jwt = false
+
+[functions.mejorar-foto]
+# Valida la sesión ella misma y maneja CORS (igual que el asistente).
+verify_jwt = false
+
+[functions.analizar-prenda]
+# Valida la sesión ella misma y maneja CORS. Solo sugiere datos, no guarda nada.
+verify_jwt = false

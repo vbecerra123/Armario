@@ -1,10 +1,13 @@
 import { supabase, $, mensaje, traducir, COLORES, montarNav } from './app.js'
+import { mejorarLienzo, mejorarConIA } from './lib/mejora.js'
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 montarNav('armario')
 
 const BUCKET = 'prendas'
 const LADO_MAX = 1280 // px del lado más largo al comprimir
 const CALIDAD = 0.82
+const LADO_IA = 768 // px del lado más largo de la foto que se manda a "Rellenar con IA"
 
 const GRUPOS = [
   ['todo', 'Todo'], ['superior', 'Arriba'], ['inferior', 'Abajo'], ['completo', 'Vestidos y enterizos'],
@@ -17,6 +20,9 @@ let usuario, categorias = [], ocasiones = [], prendas = [], urls = {}
 let filtro = new URLSearchParams(location.search).get('tipo') ?? 'todo'
 let editando = null // prenda en edición o null si es nueva
 let fotoNueva = null // Blob comprimido pendiente de subir
+let fotoOriginal = null // la foto elegida, comprimida pero sin ajustes (para volver a ella)
+let mejorandoIA = false
+let analisis = 0 // turno del último "Rellenar con IA" (para ignorar respuestas viejas)
 let coloresElegidos = []
 
 const dlg = $('#dlg'), form = $('#form'), msgForm = $('#msg-form')
@@ -155,6 +161,9 @@ function prepararFormulario() {
   form.addEventListener('input', () => mensaje(msgForm, ''))
 
   for (const input of [$('#in-camara'), $('#in-galeria')]) input.addEventListener('change', () => elegirFoto(input))
+  $('#btn-ia').addEventListener('click', mejorarIA)
+  $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
+  $('#btn-original').addEventListener('click', () => { fotoNueva = fotoOriginal; mostrarFoto(vistaActual()) })
   $('#btn-agregar').addEventListener('click', () => abrir(null))
   $('#btn-cancelar').addEventListener('click', () => dlg.close())
   $('#btn-eliminar').addEventListener('click', eliminar)
@@ -184,7 +193,8 @@ function marcarColores() {
 }
 
 function abrir(p) {
-  editando = p; fotoNueva = null
+  editando = p; fotoNueva = null; fotoOriginal = null; analisis++
+  $('#estado-ia').textContent = ''
   form.reset(); mensaje(msgForm, '')
   $('#dlg-titulo').textContent = p ? 'Editar prenda' : 'Agregar prenda'
   form.querySelectorAll('.solo-editar').forEach((el) => (el.hidden = !p))
@@ -207,9 +217,16 @@ function abrir(p) {
   dlg.showModal()
 }
 
+function vistaActual() {
+  if (fotoNueva) return URL.createObjectURL(fotoNueva)
+  return editando?.foto_path ? urls[editando.foto_path] : null
+}
+
 function mostrarFoto(src) {
   $('#vista-foto').hidden = !src; $('#sin-foto').hidden = !!src
   if (src) $('#vista-foto').src = src
+  $('#acciones-foto').hidden = !src; $('#btn-rellenar').hidden = !src
+  $('#btn-original').hidden = !fotoNueva || fotoNueva === fotoOriginal
 }
 
 async function elegirFoto(input) {
@@ -217,19 +234,105 @@ async function elegirFoto(input) {
   input.value = ''
   if (!archivo) return
   try {
-    fotoNueva = await comprimir(archivo)
+    const lienzo = await reducir(archivo)
+    fotoOriginal = await aJpeg(lienzo)
+    mejorarLienzo(lienzo) // ajuste automático de luz y color (gratis, en el navegador)
+    fotoNueva = await aJpeg(lienzo)
     mostrarFoto(URL.createObjectURL(fotoNueva))
     mensaje(msgForm, '')
+    if (!editando) rellenarConIA() // prenda nueva: sugerir los datos de una vez
   } catch (_) {
-    fotoNueva = null
+    fotoNueva = null; fotoOriginal = null
     mensaje(msgForm, 'No pude leer esa imagen. Usa una foto JPG o PNG, o tómala con "Tomar foto".')
   }
 }
 
-/** Reduce la foto a máx. 1280 px y la convierte a JPEG (≈150–300 KB). Respeta la orientación del celular. */
-async function comprimir(archivo) {
-  let fuente
+async function mejorarIA() {
+  if (mejorandoIA) return
+  const boton = $('#btn-ia'), guardarBtn = $('#btn-guardar')
   try {
+    // mejor partir de la foto sin ajustes; si no hay nueva, de la que ya está guardada
+    let fuente = fotoOriginal ?? fotoNueva
+    if (!fuente && editando?.foto_path) fuente = await (await fetch(urls[editando.foto_path])).blob()
+    if (!fuente) return
+    mejorandoIA = true; boton.disabled = true; guardarBtn.disabled = true
+    boton.textContent = 'Mejorando…'
+    $('#estado-foto').textContent = 'Quitando el fondo… puede tardar unos 15 segundos.'
+    mensaje(msgForm, '')
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
+    const resultado = await mejorarConIA(fuente, session.access_token)
+    const img = new Image(); img.src = resultado; await img.decode()
+    fotoNueva = await aJpeg(await reducir(img))
+    mostrarFoto(URL.createObjectURL(fotoNueva))
+  } catch (err) {
+    mensaje(msgForm, err.message)
+  } finally {
+    mejorandoIA = false; boton.disabled = false; guardarBtn.disabled = false
+    boton.textContent = '✨ Mejorar con IA'
+    $('#estado-foto').textContent = ''
+  }
+}
+
+/** "Rellenar con IA": manda la foto a analizar-prenda y precarga el formulario. No guarda nada. */
+async function rellenarConIA() {
+  const turno = ++analisis
+  const estado = $('#estado-ia'), boton = $('#btn-rellenar')
+  try {
+    let fuente = fotoOriginal ?? fotoNueva
+    if (!fuente && editando?.foto_path) fuente = await (await fetch(urls[editando.foto_path])).blob()
+    if (!fuente) return
+    boton.disabled = true
+    estado.className = 'ayuda'; estado.textContent = 'Mirando la prenda…'
+    const imagen = await aDataUrl(await aJpeg(await reducir(fuente, LADO_IA)))
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/analizar-prenda`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ imagen_base64: imagen }),
+      signal: AbortSignal.timeout(130_000),
+    }).catch(() => { throw new Error('No pude conectarme con la IA. Llena los datos a mano.') })
+    const cuerpo = await r.json().catch(() => null)
+    if (turno !== analisis || !dlg.open) return // se cerró el formulario o se eligió otra foto
+    if (!r.ok || !cuerpo?.sugerencia) throw new Error(cuerpo?.error || 'La IA no pudo analizar la foto. Llena los datos a mano.')
+    aplicarSugerencia(cuerpo.sugerencia)
+    estado.className = 'ayuda ia-ok'
+    estado.textContent = `✨ Sugerido por IA${cuerpo.sugerencia.confianza < 0.6 ? ' (no está muy segura)' : ''}: revisa antes de guardar.`
+  } catch (err) {
+    if (turno !== analisis) return
+    estado.className = 'ayuda'; estado.textContent = err.message
+  } finally {
+    if (turno === analisis) boton.disabled = false
+  }
+}
+
+function aplicarSugerencia(s) {
+  if (!form.nombre.value.trim()) form.nombre.value = s.nombre_sugerido
+  form.categoria.value = s.categoria_id
+  coloresElegidos = [...s.colores]
+  for (const c of coloresElegidos) if (!COLORES[c] && !$(`#chips-colores [data-color="${CSS.escape(c)}"]`)) $('#chips-colores').append(chipColor(c, null))
+  marcarColores()
+  if ([...form.estampado.options].some((o) => o.value === s.estampado)) form.estampado.value = s.estampado
+  form.formalidad.value = s.formalidad; form.calidez.value = s.calidez
+  form.formalidad.dispatchEvent(new Event('input'))
+  form.apta_lluvia.checked = s.apta_lluvia
+  const ids = new Set(s.ocasiones.map((o) => String(o.id)))
+  $('#chips-ocasiones').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(ids.has(c.dataset.id))))
+}
+
+function aDataUrl(blob) {
+  return new Promise((ok, falla) => {
+    const lector = new FileReader()
+    lector.onload = () => ok(String(lector.result)); lector.onerror = falla
+    lector.readAsDataURL(blob)
+  })
+}
+
+/** Dibuja la foto en un lienzo de máx. `ladoMax` px por lado. Respeta la orientación del celular. */
+async function reducir(archivo, ladoMax = LADO_MAX) {
+  let fuente = archivo instanceof HTMLImageElement ? archivo : null
+  if (!fuente) try {
     fuente = await createImageBitmap(archivo, { imageOrientation: 'from-image' })
   } catch (_) {
     fuente = await new Promise((ok, falla) => {
@@ -238,15 +341,21 @@ async function comprimir(archivo) {
       img.src = URL.createObjectURL(archivo)
     })
   }
-  const escala = Math.min(1, LADO_MAX / Math.max(fuente.width, fuente.height))
+  const escala = Math.min(1, ladoMax / Math.max(fuente.width, fuente.height))
   const lienzo = document.createElement('canvas')
   lienzo.width = Math.round(fuente.width * escala); lienzo.height = Math.round(fuente.height * escala)
-  lienzo.getContext('2d').drawImage(fuente, 0, 0, lienzo.width, lienzo.height)
-  return await new Promise((ok, falla) => lienzo.toBlob((b) => (b ? ok(b) : falla(new Error('vacío'))), 'image/jpeg', CALIDAD))
+  lienzo.getContext('2d', { willReadFrequently: true }).drawImage(fuente, 0, 0, lienzo.width, lienzo.height)
+  return lienzo
+}
+
+/** JPEG (≈150–300 KB). */
+function aJpeg(lienzo) {
+  return new Promise((ok, falla) => lienzo.toBlob((b) => (b ? ok(b) : falla(new Error('vacío'))), 'image/jpeg', CALIDAD))
 }
 
 async function guardar(e) {
   e.preventDefault()
+  if (mejorandoIA) return mensaje(msgForm, 'Espera a que termine de mejorar la foto.')
   const nombre = form.nombre.value.trim()
   if (!nombre) return mensaje(msgForm, 'Ponle un nombre a la prenda.')
   if (!form.categoria.value) return mensaje(msgForm, 'Elige el tipo de prenda.')

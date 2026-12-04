@@ -210,6 +210,13 @@ dialog h2 { margin: 0 0 14px; font-size: 1.25rem; }
 .sin-foto { display: grid; place-items: center; color: var(--suave); max-height: 160px; aspect-ratio: auto; height: 160px;
   border: 2px dashed var(--borde); }
 .fila-botones { display: flex; gap: 8px; margin-top: 10px; }
+#acciones-foto button { flex: 1; padding: 11px; }
+#estado-foto { margin: 6px 0 0; color: var(--suave); }
+#estado-foto:empty { display: none; }
+#btn-rellenar { width: 100%; margin-top: 8px; padding: 11px; }
+#estado-ia { margin: 6px 0 0; color: var(--suave); }
+#estado-ia.ia-ok { color: var(--ok); }
+#estado-ia:empty { display: none; }
 .boton-archivo { flex: 1; text-align: center; padding: 11px; margin: 0; cursor: pointer; border-radius: 14px; color: var(--texto); }
 
 /* ---------- Hoy ---------- */
