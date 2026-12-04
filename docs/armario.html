@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Armario IA · Mi armario</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#f6f4ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0a1a" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="./estilos.css">
 </head>
 <body class="pagina-armario">
@@ -39,13 +44,13 @@
         </div>
       </div>
 
-      <label>Nombre<input name="nombre" maxlength="120" placeholder="Ej. Jean azul clásico" required></label>
+      <label>Nombre<input name="nombre" maxlength="120" autocomplete="off" placeholder="Ej. Jean azul clásico…" required></label>
       <label>Tipo de prenda<select name="categoria" required></select></label>
 
       <fieldset>
         <legend>Colores <span class="ayuda">(el primero que marques es el principal)</span></legend>
         <div class="chips" id="chips-colores"></div>
-        <input name="otro_color" placeholder="Otro color (escríbelo y pulsa Enter)">
+        <input name="otro_color" autocomplete="off" aria-label="Otro color" placeholder="Otro color (escríbelo y pulsa Enter)…">
       </fieldset>
 
       <label>Estampado
@@ -79,7 +84,7 @@
         </select>
       </label>
 
-      <label>Notas<input name="notas" maxlength="300" placeholder="Opcional"></label>
+      <label>Notas<input name="notas" maxlength="300" autocomplete="off" placeholder="Opcional…"></label>
 
       <p class="msg" id="msg-form" hidden></p>
       <div class="fila">

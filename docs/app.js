@@ -21,6 +21,10 @@ export function guardarPrefs(cambios) {
 export function aplicarPrefs(p = leerPrefs()) {
   document.documentElement.dataset.tema = p.tema
   document.documentElement.dataset.acento = p.acento
+  // La barra del navegador del celular sigue el tema elegido (no solo el del sistema)
+  if (p.tema !== 'sistema') {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', p.tema === 'oscuro' ? '#0d0a1a' : '#f6f4ff'))
+  }
 }
 aplicarPrefs()
 
@@ -47,9 +51,12 @@ export const icono = (nombre) =>
 
 /** Pinta la cabecera con el logo y la barra de secciones (abajo en el celular, arriba en el computador). */
 export function montarNav(actual) {
+  const principal = document.querySelector('main, .chat')
+  if (principal) { principal.id ||= 'principal'; principal.tabIndex = -1 }
   const cab = document.createElement('header')
   cab.className = 'app-cabecera'
   cab.innerHTML = `
+    <a class="saltar" href="#${principal?.id ?? 'principal'}">Saltar al contenido</a>
     <a class="logo" href="./hoy.html"><span class="logo-marca">A</span><span>Armario <b>IA</b></span></a>
     <nav class="nav-app" aria-label="Secciones">
       ${SECCIONES.map(([id, nombre, url]) => `<a href="${url}" ${id === actual ? 'aria-current="page"' : ''}>${icono(id)}<span>${nombre}</span></a>`).join('')}
@@ -71,6 +78,7 @@ export function aviso(texto, tipo = 'ok') {
 export function mensaje(el, texto, tipo = 'error') {
   el.textContent = texto
   el.className = `msg ${tipo}`
+  el.setAttribute('role', tipo === 'error' ? 'alert' : 'status')
   el.hidden = !texto
 }
 
@@ -86,7 +94,7 @@ export function montarLogin(contenedor, alEntrar) {
     </div>
     <form id="form-auth" novalidate>
       <label class="solo-registro" hidden>Apodo<input name="apodo" autocomplete="nickname" placeholder="¿Cómo te llamamos?"></label>
-      <label>Correo<input name="email" type="email" autocomplete="email" required></label>
+      <label>Correo<input name="email" type="email" autocomplete="email" spellcheck="false" required></label>
       <label class="no-recuperar">Contraseña<input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
       <p class="msg" hidden></p>
       <button type="submit" class="primario">Entrar</button>

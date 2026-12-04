@@ -13,7 +13,8 @@ const GRUPOS = [
 const FORMALIDAD = ['', 'Muy casual (casa, deporte)', 'Casual', 'Smart casual', 'Formal (oficina)', 'Gala']
 const CALIDEZ = ['', 'Muy fresca', 'Fresca', 'Normal', 'Abriga', 'Muy abrigada']
 
-let usuario, categorias = [], ocasiones = [], prendas = [], urls = {}, filtro = 'todo'
+let usuario, categorias = [], ocasiones = [], prendas = [], urls = {}
+let filtro = new URLSearchParams(location.search).get('tipo') ?? 'todo'
 let editando = null // prenda en edición o null si es nueva
 let fotoNueva = null // Blob comprimido pendiente de subir
 let coloresElegidos = []
@@ -24,6 +25,8 @@ const dlg = $('#dlg'), form = $('#form'), msgForm = $('#msg-form')
 const { data: { session } } = await supabase.auth.getSession()
 if (!session) location.replace('./index.html')
 else iniciar(session)
+
+if (!GRUPOS.some(([g]) => g === filtro)) filtro = 'todo'
 
 async function iniciar(session) {
   usuario = session.user
@@ -63,6 +66,9 @@ function pintarFiltros() {
     b.setAttribute('aria-pressed', String(g === filtro))
     b.addEventListener('click', () => {
       filtro = g
+      const url = new URL(location.href)
+      if (g === 'todo') url.searchParams.delete('tipo'); else url.searchParams.set('tipo', g)
+      history.replaceState(null, '', url)
       nav.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.grupo === g)))
       pintarGrilla()
     })

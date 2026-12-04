@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-
 /* =====================================================================
    Armario IA · diseño "moderno y vibrante"
    Tema: data-tema = sistema | claro | oscuro · Acento: data-acento
@@ -39,7 +37,8 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-tap-highlight-color: transparent; }
+html { -webkit-tap-highlight-color: transparent; scroll-padding-top: 80px; }
+@media (max-width: 760px) { html { scroll-padding-bottom: 110px; } }
 body {
   margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
   color: var(--texto); font: 16px/1.55 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -58,6 +57,7 @@ main {
   padding: 32px 26px; box-shadow: var(--sombra); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   animation: entrar .45s ease both;
 }
+h1, h2, h3 { text-wrap: balance; }
 h1 { font-size: 1.6rem; margin: 0 0 4px; font-weight: 800; letter-spacing: -.02em; }
 h2 { letter-spacing: -.01em; }
 .sub { color: var(--suave); margin: 0 0 20px; }
@@ -84,6 +84,14 @@ legend { font-size: .88rem; font-weight: 600; color: var(--suave); padding: 0; }
 
 /* ---------- botones ---------- */
 button { font: inherit; cursor: pointer; border-radius: 14px; transition: transform .15s ease, box-shadow .2s, background .2s, opacity .2s; }
+button, a, label, .chip, summary { touch-action: manipulation; }
+/* foco visible solo con teclado (no al tocar o hacer clic) */
+:where(a, button, [tabindex], summary, .chip):focus-visible { outline: 3px solid var(--a1); outline-offset: 3px; }
+.nav-app a:focus-visible, .chip[aria-pressed="true"]:focus-visible { outline-color: var(--a2); }
+[tabindex="-1"]:focus { outline: none; }
+.saltar { position: absolute; left: 12px; top: -60px; z-index: 60; padding: 10px 16px; border-radius: 12px; background: var(--tarjeta-solida);
+  color: var(--texto); font-weight: 700; box-shadow: var(--sombra); text-decoration: none; }
+.saltar:focus-visible { top: 10px; }
 button:active, .boton-enlace:active { transform: scale(.97); }
 button:disabled { opacity: .55; cursor: wait; }
 .primario {
@@ -99,6 +107,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .google { width: 100%; padding: 12px; display: flex; gap: 10px; align-items: center; justify-content: center; font-weight: 600;
   background: var(--tarjeta-solida); color: var(--texto); border: 1.5px solid var(--borde); }
 .enlace { background: none; border: 0; color: var(--a1); padding: 8px 0; font-size: .9rem; font-weight: 600; }
+.enlace:hover { text-decoration: underline; text-underline-offset: 3px; }
 .boton-enlace { display: block; text-align: center; text-decoration: none; border-radius: 14px; margin-bottom: 14px; }
 .peligro { color: var(--error) !important; display: block; margin: 12px auto 0; }
 .boton-peligro { width: 100%; padding: 12px; border: 1.5px solid color-mix(in srgb, var(--error) 40%, transparent); background: transparent; color: var(--error); font-weight: 700; }
@@ -173,10 +182,10 @@ main.ancho { max-width: 1000px; margin: 0 auto; border: 0; background: transpare
 
 /* ---------- Mi armario ---------- */
 .grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 16px; }
-.tarjeta-prenda { text-align: left; padding: 0; border: 1px solid var(--borde); background: var(--tarjeta-solida); border-radius: var(--radio);
+.tarjeta-prenda { content-visibility: auto; contain-intrinsic-size: auto 300px; text-align: left; padding: 0; border: 1px solid var(--borde); background: var(--tarjeta-solida); border-radius: var(--radio);
   overflow: hidden; display: flex; flex-direction: column; color: var(--texto); box-shadow: var(--sombra); animation: entrar .4s ease both; }
 .tarjeta-prenda:hover { transform: translateY(-4px); box-shadow: var(--sombra-fuerte); }
-.tarjeta-prenda strong { padding: 10px 12px 0; font-size: .95rem; line-height: 1.3; }
+.tarjeta-prenda strong { padding: 10px 12px 0; font-size: .95rem; line-height: 1.3; overflow-wrap: anywhere; }
 .tarjeta-prenda .meta { padding: 2px 12px 12px; font-size: .8rem; color: var(--suave); }
 .marco { position: relative; aspect-ratio: 3 / 4; background: var(--fondo-2); }
 .marco img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s ease; }
@@ -191,7 +200,7 @@ main.ancho { max-width: 1000px; margin: 0 auto; border: 0; background: transpare
   border-radius: 999px; }
 @media (min-width: 761px) { .flotante { bottom: 24px; } }
 
-dialog { width: min(560px, calc(100vw - 24px)); max-height: 92vh; border: 1px solid var(--borde); border-radius: 26px; padding: 22px;
+dialog { overscroll-behavior: contain; width: min(560px, calc(100vw - 24px)); max-height: 92vh; border: 1px solid var(--borde); border-radius: 26px; padding: 22px;
   background: var(--tarjeta-solida); color: var(--texto); box-shadow: 0 30px 80px -20px rgba(0,0,0,.45); }
 dialog[open] { animation: aparecer .25s ease both; }
 dialog::backdrop { background: rgba(13, 10, 26, .55); backdrop-filter: blur(4px); }
@@ -210,6 +219,7 @@ dialog h2 { margin: 0 0 14px; font-size: 1.25rem; }
 #clima .sub, #clima .cargando { color: rgba(255,255,255,.88); }
 #clima .msg.error { color: #fff; }
 .clima-cab { display: flex; justify-content: space-between; align-items: baseline; }
+.clima-rango, .franja strong, .dato span:last-child { font-variant-numeric: tabular-nums; }
 .clima-rango { font-size: 1.7rem; font-weight: 800; }
 .franjas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .franja { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.25); border-radius: 16px; padding: 12px 8px;
@@ -251,6 +261,7 @@ dialog h2 { margin: 0 0 14px; font-size: 1.25rem; }
 .dato { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); font-size: .92rem; }
 .dato:last-of-type { border-bottom: 0; }
 .dato span:first-child { color: var(--suave); }
+.dato span:last-child { min-width: 0; overflow-wrap: anywhere; text-align: right; }
 .estado-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700;
   background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
 .estado-pill.apagado { background: color-mix(in srgb, var(--suave) 14%, transparent); color: var(--suave); }

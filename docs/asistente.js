@@ -49,7 +49,7 @@ async function iniciar(usuario) {
   entrada.addEventListener('input', ajustarAltura)
   $('#btn-nueva').addEventListener('click', () => {
     mensajes = []; sessionStorage.removeItem(GUARDADO)
-    $('#mensajes').replaceChildren(); actualizarVacio(); entrada.focus()
+    $('#mensajes').replaceChildren(); actualizarVacio(); enfocar()
   })
 
   // Viene desde "Hoy" con la pregunta ya escrita
@@ -89,7 +89,7 @@ async function enviar(texto) {
     sessionStorage.setItem(GUARDADO, JSON.stringify(mensajes.slice(-30)))
     ocupado = false
     $('#btn-enviar').disabled = false
-    bajar(); entrada.focus()
+    bajar(); enfocar()
   }
 }
 
@@ -256,6 +256,8 @@ function markdown(texto) {
   return html
 }
 
+/** Devuelve el foco al campo solo con mouse/teclado: en el celular abriría el teclado encima de la respuesta. */
+function enfocar() { if (matchMedia('(pointer: fine)').matches) entrada.focus() }
 function actualizarVacio() { $('#vacio').hidden = mensajes.length > 0 }
 function ajustarAltura() { entrada.style.height = 'auto'; entrada.style.height = `${Math.min(entrada.scrollHeight, 160)}px` }
 function bajar() { requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })) }

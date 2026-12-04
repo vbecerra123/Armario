@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Armario IA · Ajustes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#f6f4ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0a1a" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="./estilos.css">
 </head>
 <body class="pagina-armario">
@@ -26,12 +31,12 @@
 
       <!-- Perfil -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">👤</span><h2>Perfil</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">👤</span><h2>Perfil</h2></div>
         <form id="form-perfil" novalidate>
-          <label>Apodo<input name="apodo" maxlength="40" placeholder="¿Cómo te llamamos?"></label>
-          <label>Ciudad <span class="ayuda">(para el clima)</span><input name="ciudad" placeholder="Ej. Bogotá"></label>
+          <label>Apodo<input name="apodo" maxlength="40" autocomplete="nickname" placeholder="¿Cómo te llamamos?"></label>
+          <label>Ciudad <span class="ayuda">(para el clima)</span><input name="ciudad" autocomplete="address-level2" placeholder="Ej. Bogotá…"></label>
           <label>Tu estilo <span class="ayuda">(con tus palabras: el asistente lo tiene en cuenta)</span>
-            <textarea name="estilo" maxlength="400" placeholder="Ej. Casual y cómodo entre semana, me gusta verme arreglado los viernes."></textarea>
+            <textarea name="estilo" maxlength="400" autocomplete="off" placeholder="Ej. Casual y cómodo entre semana, arreglado los viernes…"></textarea>
           </label>
           <p class="msg" id="msg-perfil" hidden></p>
           <button class="primario" id="btn-perfil">Guardar perfil</button>
@@ -40,7 +45,7 @@
 
       <!-- Colores -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">🎨</span><h2>Colores</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">🎨</span><h2>Colores</h2></div>
         <p class="etiqueta-campo">Me encantan</p>
         <div class="chips" id="chips-favoritos"></div>
         <p class="etiqueta-campo">Prefiero evitarlos</p>
@@ -51,7 +56,7 @@
 
       <!-- Apariencia -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">✨</span><h2>Apariencia</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">✨</span><h2>Apariencia</h2></div>
         <p class="etiqueta-campo">Tema</p>
         <div class="segmentado" id="seg-tema">
           <button type="button" data-valor="sistema">Automático</button>
@@ -65,7 +70,7 @@
 
       <!-- Asistente -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">🤖</span><h2>Asistente</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">🤖</span><h2>Asistente</h2></div>
         <div class="dato"><span>Estado</span><span id="estado-asistente" class="estado-pill apagado">Comprobando…</span></div>
         <p class="etiqueta-campo">Respuestas</p>
         <div class="segmentado" id="seg-detalle">
@@ -77,7 +82,7 @@
 
       <!-- Claude -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">🔌</span><h2>Conectar con Claude</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">🔌</span><h2>Conectar con Claude</h2></div>
         <p class="sub">Usa tu armario también desde claude.ai, en el computador o el celular.</p>
         <div class="caja"><code id="url-mcp"></code></div>
         <button type="button" class="secundario" id="btn-copiar-mcp">Copiar URL del conector</button>
@@ -90,7 +95,7 @@
 
       <!-- Cuenta -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">🔒</span><h2>Cuenta y seguridad</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">🔒</span><h2>Cuenta y seguridad</h2></div>
         <div class="dato"><span>Correo</span><span id="dato-correo"></span></div>
         <div class="dato"><span>Entraste con</span><span id="dato-proveedor"></span></div>
         <div class="dato"><span>Miembro desde</span><span id="dato-desde"></span></div>
@@ -104,7 +109,7 @@
 
       <!-- Datos -->
       <section class="tarjeta">
-        <div class="tarjeta-cab"><span class="ico">📦</span><h2>Tus datos</h2></div>
+        <div class="tarjeta-cab"><span class="ico" aria-hidden="true">📦</span><h2>Tus datos</h2></div>
         <div class="dato"><span>Prendas</span><span id="dato-prendas">–</span></div>
         <div class="dato"><span>Outfits usados</span><span id="dato-usos">–</span></div>
         <div class="dato"><span>Favoritas</span><span id="dato-favoritas">–</span></div>
