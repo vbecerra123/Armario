@@ -114,6 +114,8 @@ El chat de **Asistente** usa tu mismo servidor MCP, pero quien entiende las preg
    ```
 4. En la web, **Ajustes › Asistente** debe decir *Listo*.
 
+Por defecto usa `gemini-flash-lite-latest`, que es rápido y tiene más cupo gratis. Si ese modelo tarda o llega a su límite, reintenta una vez con `gemini-flash-latest`, porque cada modelo tiene su propio cupo. Se cambian con los secretos `LLM_MODEL` y `LLM_MODEL_RESPALDO`.
+
 Para cambiar de proveedor, basta con cambiar los secretos `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY`. Sirve cualquier API compatible con OpenAI que soporte herramientas, por ejemplo Groq (`https://api.groq.com/openai/v1`) u OpenRouter (`https://openrouter.ai/api/v1`).
 
 Ten en cuenta:

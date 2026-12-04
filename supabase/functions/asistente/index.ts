@@ -4,8 +4,8 @@
 // qué herramientas usar. El modelo se cambia con variables, sin tocar código:
 //   LLM_API_KEY    llave del proveedor (obligatoria)
 //   LLM_BASE_URL   API compatible con OpenAI (por defecto Gemini)
-//   LLM_MODEL      modelo (por defecto gemini-flash-latest)
-//   LLM_MODEL_RESPALDO  modelo para reintentar si el principal tarda (por defecto gemini-flash-lite-latest)
+//   LLM_MODEL      modelo (por defecto gemini-flash-lite-latest: rápido y con más cupo gratis)
+//   LLM_MODEL_RESPALDO  modelo para reintentar si el principal tarda o llega a su límite (por defecto gemini-flash-latest; cada modelo tiene su propio cupo)
 //   LLM_REASONING  cuánto "piensa" el modelo: none | low | medium | high (por defecto low en Gemini;
 //                  "off" para no enviar el parámetro, por si el proveedor no lo acepta)
 //
@@ -15,11 +15,11 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 const MCP_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/mcp`
 const LLM_BASE = (Deno.env.get('LLM_BASE_URL') ?? 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, '')
-const LLM_MODEL = Deno.env.get('LLM_MODEL') ?? 'gemini-flash-latest'
+const LLM_MODEL = Deno.env.get('LLM_MODEL') ?? 'gemini-flash-lite-latest'
 const LLM_KEY = Deno.env.get('LLM_API_KEY')
 const LLM_REASONING = Deno.env.get('LLM_REASONING') ?? (LLM_BASE.includes('googleapis.com') ? 'low' : 'off')
-// Si el modelo principal no responde a tiempo, se reintenta una vez con este (más liviano). "off" para no reintentar.
-const LLM_MODEL_RESPALDO = Deno.env.get('LLM_MODEL_RESPALDO') ?? (LLM_BASE.includes('googleapis.com') ? 'gemini-flash-lite-latest' : 'off')
+// Si el modelo principal no responde a tiempo o llega a su límite, se reintenta una vez con este. "off" para no reintentar.
+const LLM_MODEL_RESPALDO = Deno.env.get('LLM_MODEL_RESPALDO') ?? (LLM_BASE.includes('googleapis.com') ? 'gemini-flash-latest' : 'off')
 
 // No se exponen: ver_fotos devuelve imágenes (el modelo gratis trabaja en texto)
 // y borrar prendas queda solo para la web y Claude, con confirmación explícita.
@@ -243,12 +243,12 @@ async function llamarModelo(modelo: string, mensajes: Json[], funciones: Json[])
   return m
 }
 
-/** Modelo principal; si tarda demasiado o está saturado, una vez el de respaldo. */
+/** Modelo principal; si tarda, está saturado o llegó a su límite, una vez el de respaldo. */
 async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
   try {
     return await llamarModelo(LLM_MODEL, mensajes, funciones)
   } catch (e) {
-    const reintentable = e instanceof ErrorHttp ? e.codigo === 'lento' : /respondió (500|502|503|504)/.test((e as Error).message)
+    const reintentable = e instanceof ErrorHttp ? ['lento', 'limite'].includes(e.codigo) : /respondió (500|502|503|504)/.test((e as Error).message)
     if (!reintentable || LLM_MODEL_RESPALDO === 'off' || LLM_MODEL_RESPALDO === LLM_MODEL) throw e
     return await llamarModelo(LLM_MODEL_RESPALDO, mensajes, funciones)
   }
