@@ -13,7 +13,7 @@ armario-app/
 │       ├── clima.ts        pronóstico Open-Meteo por franjas
 │       ├── pruebas_test.ts pruebas del motor y del clima
 │       └── deno.json
-└── web/                                                ← se publica en GitHub Pages
+└── docs/                                               ← web de cuentas, se publica en GitHub Pages
     ├── index.html          crear cuenta / entrar / recuperar contraseña
     ├── oauth/consent.html  pantalla "Permitir" que ve la persona al conectar Claude
     ├── app.js, estilos.css
@@ -52,15 +52,15 @@ npx supabase db push
 Comprueba en **Table Editor** que aparecen las tablas `perfiles`, `prendas`, etc., y que `categorias` tiene 41 filas.
 
 ### 3. Publicar la web en GitHub Pages
-1. Edita `web/config.js` con tu Project URL y tu publishable key.
-2. Crea un repositorio público llamado `armario-web` y sube **el contenido** de la carpeta `web/` a su raíz.
-3. En **Settings › Pages**, elige *Deploy from a branch*, rama `main`, carpeta `/ (root)`.
-4. En un minuto queda en `https://TU_USUARIO.github.io/armario-web/`.
+1. Edita `docs/config.js` con tu Project URL y tu publishable key.
+2. Sube este repositorio a GitHub y déjalo **público** (Pages gratis solo publica repositorios públicos).
+3. En **Settings › Pages**, elige *Deploy from a branch*, rama `main`, carpeta `/docs`.
+4. En un minuto queda en `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/`.
 
 ### 4. Configurar el login en Supabase
 En **Authentication › URL Configuration**:
-- **Site URL**: `https://TU_USUARIO.github.io/armario-web`
-- **Redirect URLs**: agrega `https://TU_USUARIO.github.io/armario-web/**`
+- **Site URL**: `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO` (sin `/` al final)
+- **Redirect URLs**: agrega `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/**` y `armarioia://**` (app móvil)
 
 En **Authentication › OAuth Server** (la opción puede estar en *Sign In / Providers*):
 - Activa el **OAuth 2.1 server**.
