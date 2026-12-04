@@ -1,0 +1,8 @@
+# Configuración mínima para la CLI de Supabase.
+# Los ajustes de Auth (Site URL, OAuth Server, Google) se hacen en el panel web; ver README.
+project_id = "armario-ia"
+
+[functions.mcp]
+# El servidor verifica el token él mismo; si el gateway lo exigiera, bloquearía el descubrimiento OAuth.
+verify_jwt = false
+import_map = "./functions/mcp/deno.json"

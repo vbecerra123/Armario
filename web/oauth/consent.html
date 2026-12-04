@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Autorizar acceso</title>
+  <link rel="stylesheet" href="../estilos.css">
+</head>
+<body>
+  <main>
+    <h1>Autorizar acceso</h1>
+    <p class="sub" id="sub">Una aplicación quiere usar tu armario.</p>
+    <div id="contenido"><p class="cargando">Cargando…</p></div>
+  </main>
+
+  <script type="module">
+    import { supabase, montarLogin, $, mensaje } from '../app.js'
+
+    const contenido = $('#contenido')
+    const authorizationId = new URLSearchParams(location.search).get('authorization_id')
+
+    const PERMISOS = {
+      openid: 'Saber quién eres',
+      email: 'Ver tu correo',
+      profile: 'Ver tu nombre',
+    }
+
+    function error(texto) {
+      contenido.innerHTML = '<p class="msg error"></p>'
+      mensaje($('.msg', contenido), texto)
+    }
+
+    async function mostrarConsentimiento(session) {
+      $('#sub').textContent = `Sesión: ${session.user.email}`
+      contenido.innerHTML = '<p class="cargando">Consultando la solicitud…</p>'
+      const { data, error: err } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId)
+      if (err) return error(`No se pudo cargar la solicitud: ${err.message}`)
+      if (!data.authorization_id) { location.href = data.redirect_url; return } // ya había autorizado antes
+
+      const nombre = data.client?.name || 'Una aplicación'
+      const permisos = (data.scope || '').split(' ').filter(Boolean)
+      contenido.innerHTML = `
+        <p><strong></strong> quiere acceder a tu armario: ver y organizar tu ropa, tu perfil de estilo,
+           tu historial de outfits, y registrar lo que te pongas.</p>
+        <ul class="permisos"></ul>
+        <p class="sub">Te devolverá a: <code></code></p>
+        <p class="msg" hidden></p>
+        <div class="fila">
+          <button type="button" class="secundario" id="negar">Cancelar</button>
+          <button type="button" class="primario" id="aprobar">Permitir</button>
+        </div>
+        <button type="button" class="enlace" id="otra">No soy yo, usar otra cuenta</button>`
+      $('strong', contenido).textContent = nombre
+      $('code', contenido).textContent = data.redirect_uri
+      const lista = $('.permisos', contenido)
+      for (const p of permisos) {
+        const li = document.createElement('li')
+        li.textContent = PERMISOS[p] || p
+        lista.append(li)
+      }
+
+      const msg = $('.msg', contenido)
+      const decidir = async (aprobar) => {
+        contenido.querySelectorAll('button').forEach((b) => (b.disabled = true))
+        const fn = aprobar ? 'approveAuthorization' : 'denyAuthorization'
+        const { data: r, error: e } = await supabase.auth.oauth[fn](authorizationId, { skipBrowserRedirect: true })
+        if (e) {
+          contenido.querySelectorAll('button').forEach((b) => (b.disabled = false))
+          return mensaje(msg, e.message)
+        }
+        location.href = r.redirect_url
+      }
+      $('#aprobar').addEventListener('click', () => decidir(true))
+      $('#negar').addEventListener('click', () => decidir(false))
+      $('#otra').addEventListener('click', async () => {
+        await supabase.auth.signOut()
+        $('#sub').textContent = 'Entra con la cuenta de tu armario para continuar.'
+        montarLogin(contenido, mostrarConsentimiento)
+      })
+    }
+
+    if (!authorizationId) {
+      error('Falta el identificador de la solicitud (authorization_id). Vuelve a conectar desde Claude.')
+    } else {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session) mostrarConsentimiento(session)
+      else {
+        $('#sub').textContent = 'Entra con la cuenta de tu armario para continuar.'
+        montarLogin(contenido, mostrarConsentimiento)
+      }
+    }
+  </script>
+</body>
+</html>

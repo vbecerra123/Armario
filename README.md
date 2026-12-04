@@ -1,2 +1,140 @@
-# Armario
-Armario
+# Armario IA · Fase 1
+
+La base del proyecto: base de datos, cuentas, servidor MCP para Claude y la web de registro y autorización. Todo cabe en planes gratuitos.
+
+```
+armario-app/
+├── supabase/
+│   ├── config.toml
+│   ├── migrations/20261204000000_esquema_armario.sql   ← tablas, catálogos, seguridad (RLS)
+│   └── functions/mcp/                                  ← servidor MCP (Edge Function)
+│       ├── index.ts        herramientas que usa Claude
+│       ├── motor.ts        motor de combinaciones (reutilizable en la APK)
+│       ├── clima.ts        pronóstico Open-Meteo por franjas
+│       ├── pruebas_test.ts pruebas del motor y del clima
+│       └── deno.json
+└── web/                                                ← se publica en GitHub Pages
+    ├── index.html          crear cuenta / entrar / recuperar contraseña
+    ├── oauth/consent.html  pantalla "Permitir" que ve la persona al conectar Claude
+    ├── app.js, estilos.css
+    └── config.js           ← aquí van la URL y la llave pública de tu proyecto
+```
+
+## Cómo funciona
+
+```
+Tester ─► web (GitHub Pages) ─► crea su cuenta en Supabase Auth
+Tester ─► claude.ai: agrega el conector con la URL del MCP
+Claude ─► MCP pide login ─► pantalla "Permitir" (web) ─► token OAuth de ESA cuenta
+Claude ─► herramientas MCP ─► Postgres con RLS: cada quien solo ve su ropa
+```
+
+La cuenta del armario no depende de la cuenta de Claude. Cualquier persona entra con su usuario del armario, y Supabase renueva el token por su cuenta, así que la sesión se mantiene, también en la app de Claude del celular.
+
+---
+
+## Instalación paso a paso
+
+Necesitas: una cuenta en [supabase.com](https://supabase.com) y otra en GitHub (las dos gratis), y Node.js 20 o superior. La CLI de Supabase se usa con `npx supabase …`, así que no hay que instalarla.
+
+### 1. Crear el proyecto en Supabase
+1. En supabase.com, crea un proyecto nuevo. La región más cercana a Bogotá es **South America (São Paulo)**.
+2. Guarda la contraseña de la base de datos.
+3. En **Project Settings › API** copia la **Project URL**, la **publishable key** y el **Project ref** (el código de la URL).
+
+### 2. Subir la base de datos
+```bash
+cd armario-app
+npx supabase login
+npx supabase link --project-ref TU_PROJECT_REF
+npx supabase db push
+```
+Comprueba en **Table Editor** que aparecen las tablas `perfiles`, `prendas`, etc., y que `categorias` tiene 41 filas.
+
+### 3. Publicar la web en GitHub Pages
+1. Edita `web/config.js` con tu Project URL y tu publishable key.
+2. Crea un repositorio público llamado `armario-web` y sube **el contenido** de la carpeta `web/` a su raíz.
+3. En **Settings › Pages**, elige *Deploy from a branch*, rama `main`, carpeta `/ (root)`.
+4. En un minuto queda en `https://TU_USUARIO.github.io/armario-web/`.
+
+### 4. Configurar el login en Supabase
+En **Authentication › URL Configuration**:
+- **Site URL**: `https://TU_USUARIO.github.io/armario-web`
+- **Redirect URLs**: agrega `https://TU_USUARIO.github.io/armario-web/**`
+
+En **Authentication › OAuth Server** (la opción puede estar en *Sign In / Providers*):
+- Activa el **OAuth 2.1 server**.
+- **Authorization path**: `/oauth/consent`
+- Activa **Allow Dynamic OAuth Apps** (registro dinámico), para que Claude se registre solo.
+
+Mientras sea una prueba con pocas personas, puedes desactivar **Confirm email** en *Sign In / Providers › Email*. El correo que trae Supabase en el plan gratis permite pocos envíos por hora.
+
+### 5. Desplegar el servidor MCP
+```bash
+npx supabase functions deploy mcp --no-verify-jwt
+```
+La URL del servidor es `https://TU_PROJECT_REF.supabase.co/functions/v1/mcp`.
+
+### 6. Probar
+1. Abre tu web, crea tu cuenta y entra. Te mostrará la URL del conector.
+2. En **claude.ai** (en la web o en la app de escritorio): **Configuración › Conectores › Agregar conector personalizado**. Ponle de nombre *Armario* y pega la URL.
+3. Claude abrirá tu pantalla "Autorizar acceso". Entra y pulsa **Permitir**.
+4. Desde ahí funciona también en la app de Claude del celular. El conector solo se agrega desde la web o el escritorio, y luego queda disponible en el móvil.
+5. Prueba con: *"Agrega a mi armario un jean azul clásico y unos tenis blancos"* y *"¿Qué me pongo hoy? Voy a la universidad y salgo de noche"*.
+
+### 7. Invitar testers
+Mándales el link de tu web. Cada uno crea su cuenta y agrega el conector en **su propia** cuenta de Claude. En el plan gratis de Claude se permite un conector personalizado, que es suficiente para esto.
+
+### 8. (Opcional) Login con Google
+1. En [console.cloud.google.com](https://console.cloud.google.com) crea un proyecto llamado *Armario IA*.
+2. Configura la **pantalla de consentimiento de OAuth**: tipo *Externo*, estado *Prueba*, y agrega como *usuarios de prueba* los correos de tus testers (hasta 100).
+3. En **Credenciales › Crear ID de cliente de OAuth › Aplicación web**, usa como URI de redirección autorizada `https://TU_PROJECT_REF.supabase.co/auth/v1/callback`.
+4. Pega el Client ID y el Secret en Supabase, en **Authentication › Sign In / Providers › Google**.
+
+Este mismo proyecto de Google servirá en la fase 2 para guardar las fotos en Drive. Habrá que activar la *Google Drive API* y usar el permiso `drive.file`, que solo da acceso a los archivos que crea la app y no al resto del Drive.
+
+---
+
+## Herramientas del servidor MCP
+
+| Herramienta | Para qué |
+|---|---|
+| `mi_perfil`, `actualizar_perfil`, `ver_catalogos` | Gustos, ciudad (se ubica sola) y nombres válidos de categorías y ocasiones |
+| `agregar_prenda`, `listar_prendas`, `editar_prenda`, `eliminar_prenda` | Registrar y organizar la ropa (`estado` sirve para marcar lavandería, prestada o archivada) |
+| `resumen_armario` | Totales por grupo, colores dominantes y prendas olvidadas |
+| `clima`, `registrar_dia` | Pronóstico por franjas y contexto del día (ánimo, planes, noche, viaje) |
+| `generar_combinaciones` | Candidatos con puntaje y razones |
+| `proponer_outfit`, `responder_sugerencia`, `registrar_uso`, `historial` | Aprender de lo que aceptas, rechazas y usas |
+
+**Reglas del motor:** el color manda (los neutros combinan con todo, y hay pares buenos y choques), la formalidad tiene que ser coherente, nunca se juntan dos estampados, y la calidez de base más abrigo se ajusta a la temperatura más fría del día (la noche solo cuenta si sales). Si hay probabilidad de lluvia, da prioridad al calzado y abrigo aptos para lluvia. Nunca usa prendas en lavandería ni colores que evitas, la pijama solo aparece para dormir, y prefiere las prendas que menos has usado.
+
+## Probar el motor
+```bash
+deno test supabase/functions/mcp/pruebas_test.ts
+```
+
+## Modelo de datos
+
+```mermaid
+erDiagram
+  PERFILES ||--o{ PRENDAS : tiene
+  PERFILES ||--o{ OUTFITS : crea
+  PERFILES ||--o{ DIAS : registra
+  CATEGORIAS ||--o{ PRENDAS : clasifica
+  PRENDAS ||--o{ PRENDA_OCASIONES : sirve_para
+  OCASIONES ||--o{ PRENDA_OCASIONES : aplica
+  OUTFITS ||--|{ OUTFIT_PRENDAS : contiene
+  PRENDAS ||--o{ OUTFIT_PRENDAS : aparece_en
+  DIAS ||--o{ SUGERENCIAS : genera
+  OUTFITS ||--o{ SUGERENCIAS : propuesto_en
+  OUTFITS ||--o{ USOS : se_usa
+  DIAS |o--o{ USOS : ocurre_en
+```
+
+## Mantenerlo gratis
+- Supabase pausa los proyectos gratuitos que pasan una semana con muy poca actividad. Si se usa a diario no pasa, y si pasa, se reactiva desde el panel.
+- Open-Meteo no necesita llave. GitHub Pages es gratis para repositorios públicos.
+- La función OAuth 2.1 de Supabase está en beta y es gratis durante la beta.
+
+## Siguiente: fase 2
+La APK con Expo, usando la misma cuenta de Supabase: login que se mantiene iniciado, armario con fotos en Drive, pantalla "Hoy" con clima y sugerencias. `motor.ts` y `clima.ts` se reutilizan tal cual.
