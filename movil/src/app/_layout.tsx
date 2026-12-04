@@ -36,6 +36,8 @@ function Navegador() {
         {/* Con sesión: la app. Sin sesión: solo el login. */}
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="prenda" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="historial" options={{ presentation: 'modal' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="login" />

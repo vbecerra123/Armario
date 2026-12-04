@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 
 import { FotosOutfit } from '@/components/fotos-outfit'
@@ -17,7 +17,7 @@ const PLANES: Record<string, [string, number]> = {
   'Cita': ['cita', 3], 'Fiesta': ['fiesta', 4], 'Casa': ['casa', 1], 'Deporte': ['deporte', 1],
 }
 
-type Perfil = { apodo: string; ciudad: string; lat: number; lon: number; colores_evitar: string[] }
+type Perfil = { apodo: string; ciudad: string; lat: number; lon: number; colores_evitar: string[]; onboarding_listo: boolean }
 
 export default function Hoy() {
   const t = useTema()
@@ -56,7 +56,7 @@ export default function Hoy() {
   const cargar = useCallback(async () => {
     if (!session) return
     const [p, d] = await Promise.all([
-      supabase.from('perfiles').select('apodo, ciudad, lat, lon, colores_evitar').eq('id', session.user.id).single(),
+      supabase.from('perfiles').select('apodo, ciudad, lat, lon, colores_evitar, onboarding_listo').eq('id', session.user.id).single(),
       supabase.from('dias').select('*').eq('fecha', hoy).maybeSingle(),
     ])
     if (p.error) return setMsg(traducir(p.error.message))
@@ -133,6 +133,16 @@ export default function Hoy() {
     <Pantalla alRefrescar={async () => { setRefrescando(true); await cargar(); setRefrescando(false) }} refrescando={refrescando}>
       <Titulo sub={fecha.charAt(0).toUpperCase() + fecha.slice(1)}>Hola, {perfil?.apodo || 'tú'}</Titulo>
 
+      {perfil && !perfil.onboarding_listo && (
+        <Tarjeta>
+          <Text style={[ui.subtitulo, { color: t.texto }]}>👋 Bienvenido/a a Armario IA</Text>
+          <Texto suave style={{ marginBottom: Espacio.tres }}>
+            Cuéntame tu ciudad, tu estilo y los colores que te gustan para que las sugerencias sean más tuyas. Después agrega tu ropa en Armario.
+          </Texto>
+          <Boton texto="Completar mi perfil" alPresionar={() => router.navigate('/ajustes')} />
+        </Tarjeta>
+      )}
+
       <TarjetaDegradado>
         {clima ? (
           <>
@@ -188,7 +198,10 @@ export default function Hoy() {
                   {c.razones.length ? `Por qué funciona: ${c.razones.join(', ')}.` : 'Combinación equilibrada para tu día.'}
                 </Texto>
                 {aceptado === i ? (
-                  <Mensaje tipo="ok" texto="¡Listo! Lo guardé en tu historial. Que te vaya bien hoy." />
+                  <>
+                    <Mensaje tipo="ok" texto="¡Listo! Lo guardé en tu historial. Que te vaya bien hoy." />
+                    <Boton texto="Ver mi historial" variante="secundario" alPresionar={() => router.push('/historial')} />
+                  </>
                 ) : (
                   <View style={[estilos.acciones]}>
                     <Boton texto="Me lo pongo" alPresionar={() => ponerme(c, i)} style={{ flex: 1 }} />

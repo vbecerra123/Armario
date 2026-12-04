@@ -1,14 +1,15 @@
 import { useCallback, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { Alert, Linking, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { Boton, Chip, estilos as ui, Mensaje, Pantalla, Tarjeta, TarjetaDegradado, Texto, Titulo } from '@/components/ui'
+import { COLORES as PALETA } from '@/constants/colores'
 import { Espacio, useTema } from '@/constants/theme'
 import { geocodificar } from '@/lib/clima'
 import { useSesion } from '@/lib/sesion'
 import { supabase, traducir, URL_MCP, URL_WEB } from '@/lib/supabase'
 
-const COLORES = ['negro', 'blanco', 'gris', 'beige', 'café', 'azul marino', 'azul', 'denim', 'verde', 'verde oliva', 'rojo', 'vinotinto', 'rosado', 'lila', 'morado', 'amarillo', 'mostaza', 'naranja', 'terracota']
+const COLORES = Object.keys(PALETA)
 
 type Perfil = { apodo: string; ciudad: string; estilo: string; colores_favoritos: string[]; colores_evitar: string[] }
 
@@ -39,7 +40,7 @@ export default function Ajustes() {
     if (!session || !perfil) return
     setGuardando(true); setMsg({ texto: '', tipo: 'ok' })
     try {
-      const cambios: Record<string, unknown> = { apodo: apodo.trim(), estilo: estilo.trim(), colores_favoritos: favoritos, colores_evitar: evitar }
+      const cambios: Record<string, unknown> = { apodo: apodo.trim(), estilo: estilo.trim(), colores_favoritos: favoritos, colores_evitar: evitar, onboarding_listo: true }
       if (ciudad.trim() && ciudad.trim() !== perfil.ciudad) {
         const g = await geocodificar(ciudad.trim())
         if (!g) throw new Error(`No encontré la ciudad "${ciudad.trim()}". Prueba con otro nombre.`)
@@ -108,6 +109,12 @@ export default function Ajustes() {
         <Texto suave>Agrega este conector en claude.ai › Configuración › Conectores. Entra con esta misma cuenta.</Texto>
         <Text selectable style={[estilos.url, { color: t.texto, backgroundColor: t.fondo, borderColor: t.borde }]}>{URL_MCP}</Text>
         <Boton texto="Abrir la web de Armario IA" variante="secundario" alPresionar={() => Linking.openURL(URL_WEB)} />
+      </Tarjeta>
+
+      <Tarjeta>
+        <Text style={[ui.subtitulo, { color: t.texto }]}>Tu historial</Text>
+        <Texto suave style={{ marginBottom: Espacio.tres }}>Los outfits que te has puesto, día por día.</Texto>
+        <Boton texto="Ver lo que me he puesto" variante="secundario" alPresionar={() => router.push('/historial')} />
       </Tarjeta>
 
       <Tarjeta>

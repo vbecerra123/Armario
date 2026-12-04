@@ -1,11 +1,12 @@
 import { Image } from 'expo-image'
 import { useCallback, useMemo, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { router, useFocusEffect } from 'expo-router'
+import { LinearGradient } from 'expo-linear-gradient'
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { Chip, estilos as ui, Mensaje, Titulo } from '@/components/ui'
-import { BottomTabInset, Espacio, MaxContentWidth, Radio, useTema } from '@/constants/theme'
+import { BottomTabInset, Degradado, Espacio, MaxContentWidth, Radio, useTema } from '@/constants/theme'
 import { firmarFotos, supabase, traducir } from '@/lib/supabase'
 
 const GRUPOS: [string, string][] = [
@@ -65,14 +66,15 @@ export default function Armario() {
         }
         ListEmptyComponent={cargando ? undefined : (
           <Text style={{ color: t.suave, textAlign: 'center', paddingVertical: Espacio.seis }}>
-            {prendas.length ? 'No hay prendas en este grupo.' : 'Tu armario está vacío. Pronto podrás agregar prendas con foto desde aquí; mientras tanto, usa la web o Claude.'}
+            {prendas.length ? 'No hay prendas en este grupo.' : 'Tu armario está vacío. Toca "+ Agregar" para registrar tu primera prenda con foto.'}
           </Text>
         )}
         renderItem={({ item: p }) => {
           const url = p.foto_path ? urls[p.foto_path] : undefined
           return (
-            <View style={[estilos.tarjeta, { backgroundColor: t.tarjeta, borderColor: t.borde, flex: 1 / columnas }]}
-              accessible accessibilityLabel={`${p.nombre}, ${p.categoria}${p.favorita ? ', favorita' : ''}`}>
+            <Pressable onPress={() => router.push({ pathname: '/prenda', params: { id: p.id } })}
+              accessibilityRole="button" accessibilityLabel={`Editar ${p.nombre}, ${p.categoria}${p.favorita ? ', favorita' : ''}`}
+              style={({ pressed }) => [estilos.tarjeta, { backgroundColor: t.tarjeta, borderColor: t.borde, flex: 1 / columnas, opacity: pressed ? 0.85 : 1 }]}>
               <View style={[estilos.marco, { backgroundColor: t.fondo2 }]}>
                 {url
                   ? <Image source={url} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
@@ -84,10 +86,16 @@ export default function Armario() {
               <Text style={{ color: t.suave, fontSize: 12, paddingHorizontal: 10, paddingBottom: 10 }}>
                 {p.categoria} · usada {p.veces_usada} {p.veces_usada === 1 ? 'vez' : 'veces'}
               </Text>
-            </View>
+            </Pressable>
           )
         }}
       />
+      <Pressable accessibilityRole="button" accessibilityLabel="Agregar prenda" onPress={() => router.push('/prenda')}
+        style={({ pressed }) => [estilos.flotante, { transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
+        <LinearGradient colors={Degradado} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={estilos.flotanteFondo}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>+ Agregar</Text>
+        </LinearGradient>
+      </Pressable>
     </SafeAreaView>
   )
 }
@@ -99,4 +107,7 @@ const estilos = StyleSheet.create({
   etiqueta: { position: 'absolute', left: 8, top: 8, backgroundColor: 'rgba(15,10,30,0.75)', color: '#fff', fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   fav: { position: 'absolute', right: 8, top: 4, color: '#fbbf24', fontSize: 20 },
   nombre: { fontSize: 15, fontWeight: '700', paddingHorizontal: 10, paddingTop: 8 },
+  flotante: { position: 'absolute', right: Espacio.cuatro, bottom: BottomTabInset + Espacio.cuatro, borderRadius: 999, elevation: 6,
+    shadowColor: '#7c3aed', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  flotanteFondo: { borderRadius: 999, paddingVertical: 14, paddingHorizontal: 22 },
 })
