@@ -9,7 +9,7 @@ function assert(cond: unknown, msg: string) {
 let n = 0
 const p = (nombre: string, categoria: string, grupo: Prenda['grupo'], colores: string[], extra: Partial<Prenda> = {}): Prenda => ({
   id: `p${++n}`, nombre, categoria, grupo, colores, estampado: 'liso', formalidad: 2, calidez: 3, apta_lluvia: false,
-  estado: 'disponible', favorita: false, veces_usada: 0, ultimo_uso: null, ocasiones: [], foto_drive_id: null, ...extra,
+  estado: 'disponible', favorita: false, veces_usada: 0, ultimo_uso: null, ocasiones: [], foto_path: null, ...extra,
 })
 
 const armario: Prenda[] = [

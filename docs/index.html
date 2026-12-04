@@ -22,6 +22,7 @@
       const { data: perfil } = await supabase.from('perfiles').select('apodo').eq('id', session.user.id).maybeSingle()
       $('#sub').textContent = `Hola, ${perfil?.apodo || session.user.email}. Tu cuenta está lista.`
       contenido.innerHTML = `
+        <a class="primario boton-enlace" href="./armario.html">Ir a mi armario</a>
         <p>Para usar tu armario desde Claude, agrega este conector personalizado en claude.ai
            (Configuración › Conectores › Agregar conector personalizado):</p>
         <div class="caja"><code>${URL_MCP}</code></div>

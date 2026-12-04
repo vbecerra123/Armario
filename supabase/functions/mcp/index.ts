@@ -22,6 +22,8 @@ const INSTRUCCIONES = `Gestionas el armario digital de la persona y le propones 
 - Cuando elija o rechace una opción, usa \`responder_sugerencia\` (pide el motivo si la rechaza: así aprendes).
 - Al registrar ropa desde una foto o descripción, deduce categoría, colores, estampado, formalidad (1-5) y calidez (1-5).
   Usa \`ver_catalogos\` para los nombres válidos. Confirma si algo es dudoso.
+- Las fotos se suben desde la web o la app (no desde el chat). Si una prenda tiene foto_path, puedes mirarla con \`ver_fotos\`.
+  Si la persona te manda una foto aquí, registra los datos con \`agregar_prenda\` y dile que suba la foto desde "Mi armario".
 - Nunca borres prendas sin confirmación explícita.`
 
 const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 1) }] })
@@ -30,6 +32,14 @@ const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.s
 function revisar({ data, error }: { data: any; error: { message: string } | null }): any {
   if (error) throw new Error(error.message)
   return data
+}
+
+const BUCKET = 'prendas'
+
+function aBase64(bytes: Uint8Array): string {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
 }
 
 const hoyBogota = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
@@ -112,7 +122,6 @@ function construirServidor(supabase: Db, userId: string) {
       calidez: z.number().int().min(1).max(5).default(3),
       apta_lluvia: z.boolean().default(false),
       ocasiones: z.array(z.string()).default([]),
-      foto_drive_id: z.string().optional(),
       notas: z.string().optional(),
     }),
   }, async ({ categoria, ocasiones, ...datos }) => {
@@ -139,7 +148,7 @@ function construirServidor(supabase: Db, userId: string) {
     annotations: { readOnlyHint: true },
   }, async (f) => {
     let q = supabase.from('v_prendas')
-      .select('id, nombre, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, estado, favorita, veces_usada, ultimo_uso, ocasiones, foto_drive_id')
+      .select('id, nombre, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, estado, favorita, veces_usada, ultimo_uso, ocasiones, foto_path')
       .order('grupo').order('nombre')
     if (f.grupo) q = q.eq('grupo', f.grupo)
     if (f.categoria) q = q.eq('categoria', f.categoria.toLowerCase())
@@ -193,8 +202,30 @@ function construirServidor(supabase: Db, userId: string) {
     inputSchema: z.object({ prenda_id: z.string().uuid() }),
     annotations: { destructiveHint: true },
   }, async ({ prenda_id }) => {
-    const borradas = revisar(await supabase.from('prendas').delete().eq('id', prenda_id).select('nombre'))
-    return ok(borradas.length ? { eliminada: borradas[0].nombre } : { error: 'No encontrada' })
+    const borradas = revisar(await supabase.from('prendas').delete().eq('id', prenda_id).select('nombre, foto_path'))
+    if (!borradas.length) return ok({ error: 'No encontrada' })
+    if (borradas[0].foto_path) await supabase.storage.from(BUCKET).remove([borradas[0].foto_path])
+    return ok({ eliminada: borradas[0].nombre })
+  })
+
+  server.registerTool('ver_fotos', {
+    title: 'Ver fotos',
+    description: 'Muestra las fotos de hasta 6 prendas para mirarlas antes de combinar o describirlas. ' +
+      'Úsalo cuando el color o el estilo real importe, o cuando la persona pregunte cómo se ve algo.',
+    inputSchema: z.object({ prenda_ids: z.array(z.string().uuid()).min(1).max(6) }),
+    annotations: { readOnlyHint: true },
+  }, async ({ prenda_ids }) => {
+    const prendas = revisar(await supabase.from('prendas').select('id, nombre, foto_path').in('id', prenda_ids))
+    const contenido: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] = []
+    for (const p of prendas) {
+      if (!p.foto_path) { contenido.push({ type: 'text', text: `${p.nombre}: sin foto` }); continue }
+      const { data, error } = await supabase.storage.from(BUCKET).download(p.foto_path)
+      if (error || !data) { contenido.push({ type: 'text', text: `${p.nombre}: no se pudo cargar la foto` }); continue }
+      contenido.push({ type: 'text', text: `${p.nombre} (id ${p.id}):` })
+      contenido.push({ type: 'image', data: aBase64(new Uint8Array(await data.arrayBuffer())), mimeType: data.type || 'image/jpeg' })
+    }
+    if (!contenido.length) contenido.push({ type: 'text', text: 'Ninguna de esas prendas existe en tu armario' })
+    return { content: contenido }
   })
 
   server.registerTool('resumen_armario', {

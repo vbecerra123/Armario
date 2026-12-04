@@ -1,0 +1,20 @@
+ARMARIO IA · FOTOS EN "MI ARMARIO"
+==================================
+
+Copia cada archivo en la MISMA ruta dentro de tu carpeta Armario (reemplaza los existentes).
+NO se incluye web/config.js: el tuyo, con tu URL y tu llave, queda igual.
+
+  supabase/migrations/20261204000200_fotos.sql   (nuevo)  bucket privado de fotos + permisos
+  supabase/functions/mcp/index.ts                (cambia) herramienta ver_fotos para Claude
+  supabase/functions/mcp/motor.ts                (cambia) usa foto_path
+  supabase/functions/mcp/pruebas_test.ts         (cambia)
+  web/armario.html, web/armario.js               (nuevos) página Mi armario
+  web/estilos.css, web/index.html                (cambian) estilos + botón "Ir a mi armario"
+
+Si renombraste la carpeta web a docs, copia los archivos de web/ dentro de docs/.
+
+Luego, en la terminal de VS Code, dentro de Armario:
+
+  1) npx supabase db push --remote
+  2) npx supabase functions deploy mcp --no-verify-jwt        (si falla por Docker o tiempo: agrega --use-api)
+  3) git add .  &&  git commit -m "Fotos en Mi armario"  &&  git push

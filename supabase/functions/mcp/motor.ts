@@ -18,7 +18,7 @@ export interface Prenda {
   veces_usada: number
   ultimo_uso: string | null
   ocasiones: string[]
-  foto_drive_id?: string | null
+  foto_path?: string | null
 }
 
 export interface Pedido {
@@ -35,7 +35,7 @@ export interface Pedido {
 export interface Candidato {
   puntaje: number
   razones: string[]
-  prendas: Pick<Prenda, 'id' | 'nombre' | 'categoria' | 'grupo' | 'colores' | 'foto_drive_id'>[]
+  prendas: Pick<Prenda, 'id' | 'nombre' | 'categoria' | 'grupo' | 'colores' | 'foto_path'>[]
 }
 
 export const NEUTROS = new Set([
@@ -182,8 +182,8 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
         candidatos.push({
           puntaje: Math.round(puntaje * 100) / 100,
           razones,
-          prendas: piezas.map(({ id, nombre, categoria, grupo, colores, foto_drive_id }) =>
-            ({ id, nombre, categoria, grupo, colores, foto_drive_id })),
+          prendas: piezas.map(({ id, nombre, categoria, grupo, colores, foto_path }) =>
+            ({ id, nombre, categoria, grupo, colores, foto_path })),
         })
       }
     }

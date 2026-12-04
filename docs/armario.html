@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Mi armario</title>
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <header class="barra">
+      <div>
+        <h1>Mi armario</h1>
+        <p class="sub" id="sub">Cargando…</p>
+      </div>
+      <a class="enlace" href="./index.html">Mi cuenta</a>
+    </header>
+
+    <nav class="filtros" id="filtros" aria-label="Filtrar por tipo"></nav>
+    <p class="msg" id="msg-lista" hidden></p>
+    <section class="grilla" id="grilla" aria-live="polite"></section>
+  </main>
+
+  <button type="button" class="flotante primario" id="btn-agregar">+ Agregar prenda</button>
+
+  <dialog id="dlg" aria-labelledby="dlg-titulo">
+    <form id="form" method="dialog" novalidate>
+      <h2 id="dlg-titulo">Agregar prenda</h2>
+
+      <div class="foto-campo">
+        <img id="vista-foto" alt="" hidden>
+        <div id="sin-foto" class="sin-foto">Sin foto</div>
+        <div class="fila-botones">
+          <label class="secundario boton-archivo">Tomar foto
+            <input type="file" accept="image/*" capture="environment" id="in-camara" hidden>
+          </label>
+          <label class="secundario boton-archivo">Elegir de la galería
+            <input type="file" accept="image/*" id="in-galeria" hidden>
+          </label>
+        </div>
+      </div>
+
+      <label>Nombre<input name="nombre" maxlength="120" placeholder="Ej. Jean azul clásico" required></label>
+      <label>Tipo de prenda<select name="categoria" required></select></label>
+
+      <fieldset>
+        <legend>Colores <span class="ayuda">(el primero que marques es el principal)</span></legend>
+        <div class="chips" id="chips-colores"></div>
+        <input name="otro_color" placeholder="Otro color (escríbelo y pulsa Enter)">
+      </fieldset>
+
+      <label>Estampado
+        <select name="estampado">
+          <option>liso</option><option>rayas</option><option>cuadros</option><option>flores</option>
+          <option>puntos</option><option>animal print</option><option>gráfico</option><option>otro</option>
+        </select>
+      </label>
+
+      <label>Formalidad: <strong id="txt-formalidad"></strong>
+        <input type="range" name="formalidad" min="1" max="5" step="1" value="2">
+      </label>
+      <label>Abriga: <strong id="txt-calidez"></strong>
+        <input type="range" name="calidez" min="1" max="5" step="1" value="3">
+      </label>
+
+      <label class="check"><input type="checkbox" name="apta_lluvia"> Sirve para lluvia</label>
+      <label class="check"><input type="checkbox" name="favorita"> Favorita</label>
+
+      <fieldset>
+        <legend>¿Para qué ocasiones?</legend>
+        <div class="chips" id="chips-ocasiones"></div>
+      </fieldset>
+
+      <label class="solo-editar" hidden>Estado
+        <select name="estado">
+          <option value="disponible">Disponible</option>
+          <option value="lavanderia">En lavandería</option>
+          <option value="prestada">Prestada</option>
+          <option value="archivada">Archivada (ya no la uso)</option>
+        </select>
+      </label>
+
+      <label>Notas<input name="notas" maxlength="300" placeholder="Opcional"></label>
+
+      <p class="msg" id="msg-form" hidden></p>
+      <div class="fila">
+        <button type="button" class="secundario" id="btn-cancelar">Cancelar</button>
+        <button type="submit" class="primario" id="btn-guardar">Guardar</button>
+      </div>
+      <button type="button" class="enlace peligro solo-editar" id="btn-eliminar" hidden>Eliminar prenda</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="./armario.js"></script>
+</body>
+</html>
