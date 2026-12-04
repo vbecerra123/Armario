@@ -5,6 +5,7 @@
 //   LLM_API_KEY    llave del proveedor (obligatoria)
 //   LLM_BASE_URL   API compatible con OpenAI (por defecto Gemini)
 //   LLM_MODEL      modelo (por defecto gemini-flash-latest)
+//   LLM_MODEL_RESPALDO  modelo para reintentar si el principal tarda (por defecto gemini-flash-lite-latest)
 //   LLM_REASONING  cuánto "piensa" el modelo: none | low | medium | high (por defecto low en Gemini;
 //                  "off" para no enviar el parámetro, por si el proveedor no lo acepta)
 //
@@ -17,6 +18,8 @@ const LLM_BASE = (Deno.env.get('LLM_BASE_URL') ?? 'https://generativelanguage.go
 const LLM_MODEL = Deno.env.get('LLM_MODEL') ?? 'gemini-flash-latest'
 const LLM_KEY = Deno.env.get('LLM_API_KEY')
 const LLM_REASONING = Deno.env.get('LLM_REASONING') ?? (LLM_BASE.includes('googleapis.com') ? 'low' : 'off')
+// Si el modelo principal no responde a tiempo, se reintenta una vez con este (más liviano). "off" para no reintentar.
+const LLM_MODEL_RESPALDO = Deno.env.get('LLM_MODEL_RESPALDO') ?? (LLM_BASE.includes('googleapis.com') ? 'gemini-flash-lite-latest' : 'off')
 
 // No se exponen: ver_fotos devuelve imágenes (el modelo gratis trabaja en texto)
 // y borrar prendas queda solo para la web y Claude, con confirmación explícita.
@@ -27,7 +30,7 @@ const MAX_RESULTADO = 6000
 const MAX_MENSAJES = 12
 const MAX_TEXTO = 2000
 const ESPERA_MCP = 25_000
-const ESPERA_MODELO = 60_000
+const ESPERA_MODELO = 40_000
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -138,8 +141,13 @@ class ClienteMcp {
     const texto = (r.content ?? [])
       .map((c: Json) => (c.type === 'text' ? c.text : `[${c.type} omitido]`))
       .join('\n')
-    return (r.isError ? `Error: ${texto}` : texto).slice(0, MAX_RESULTADO)
+    return (r.isError ? `Error: ${texto}` : compactar(texto)).slice(0, MAX_RESULTADO)
   }
+}
+
+/** Quita la indentación del JSON que devuelven las herramientas: menos tokens, respuesta más rápida. */
+function compactar(texto: string) {
+  try { return JSON.stringify(JSON.parse(texto)) } catch { return texto }
 }
 
 /** Lee un stream SSE hasta encontrar la respuesta con ese id y lo cierra (no espera a que el servidor lo cierre). */
@@ -201,14 +209,15 @@ function aFuncion(h: Json) {
 }
 
 // --------------------------------------------------------------- modelo
-async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
+async function llamarModelo(modelo: string, mensajes: Json[], funciones: Json[]) {
+  const inicio = Date.now()
   let r: Response
   try {
     r = await fetch(`${LLM_BASE}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_KEY}` },
       body: JSON.stringify({
-        model: LLM_MODEL,
+        model: modelo,
         messages: mensajes,
         tools: funciones,
         temperature: 0.6,
@@ -217,16 +226,32 @@ async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
       signal: AbortSignal.timeout(ESPERA_MODELO),
     })
   } catch (e) {
-    if ((e as Error).name === 'TimeoutError') throw new ErrorHttp(504, 'lento', 'El modelo tardó demasiado en responder. Intenta de nuevo.')
+    const lento = (e as Error).name === 'TimeoutError'
+    console.log('modelo', JSON.stringify({ modelo, ms: Date.now() - inicio, error: lento ? 'timeout' : (e as Error).message }))
+    if (lento) throw new ErrorHttp(504, 'lento', 'El modelo tardó demasiado en responder. Intenta de nuevo.')
     throw e
   }
+  const cuerpo = await r.text()
+  console.log('modelo', JSON.stringify({ modelo, ms: Date.now() - inicio, estado: r.status, mensajes: mensajes.length, ...(r.ok ? {} : { error: cuerpo.slice(0, 300) }) }))
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'Se alcanzó el límite gratuito del asistente por ahora. Espera un minuto y vuelve a intentar.')
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave del asistente (LLM_API_KEY) no es válida.')
-  if (!r.ok) throw new Error(`El modelo respondió ${r.status}: ${(await r.text()).slice(0, 300)}`)
-  const j = await r.json()
+  if (!r.ok) throw new Error(`El modelo respondió ${r.status}: ${cuerpo.slice(0, 300)}`)
+  const j = JSON.parse(cuerpo)
+  console.log('tokens', JSON.stringify(j.usage ?? {}))
   const m = j.choices?.[0]?.message
   if (!m) throw new Error('El modelo no devolvió respuesta.')
   return m
+}
+
+/** Modelo principal; si tarda demasiado o está saturado, una vez el de respaldo. */
+async function preguntarModelo(mensajes: Json[], funciones: Json[]) {
+  try {
+    return await llamarModelo(LLM_MODEL, mensajes, funciones)
+  } catch (e) {
+    const reintentable = e instanceof ErrorHttp ? e.codigo === 'lento' : /respondió (500|502|503|504)/.test((e as Error).message)
+    if (!reintentable || LLM_MODEL_RESPALDO === 'off' || LLM_MODEL_RESPALDO === LLM_MODEL) throw e
+    return await llamarModelo(LLM_MODEL_RESPALDO, mensajes, funciones)
+  }
 }
 
 function sistema(instrucciones: string, perfil: string, detalle: string) {
