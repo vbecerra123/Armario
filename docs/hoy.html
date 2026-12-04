@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Hoy</title>
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <nav class="menu" aria-label="Secciones">
+      <a href="./hoy.html" aria-current="page">Hoy</a>
+      <a href="./armario.html">Mi armario</a>
+      <a href="./index.html">Cuenta</a>
+    </nav>
+
+    <header class="barra">
+      <div>
+        <h1 id="saludo">Hoy</h1>
+        <p class="sub" id="fecha"></p>
+      </div>
+    </header>
+
+    <section class="tarjeta" id="clima" aria-live="polite"><p class="cargando">Consultando el clima…</p></section>
+
+    <section class="tarjeta">
+      <h2>¿Cómo va tu día?</h2>
+      <p class="etiqueta-campo">¿Cómo te sientes?</p>
+      <div class="chips" id="chips-animo"></div>
+      <p class="etiqueta-campo">¿Qué vas a hacer?</p>
+      <div class="chips" id="chips-plan"></div>
+      <label class="check"><input type="checkbox" id="noche"> Salgo de noche</label>
+      <label class="check"><input type="checkbox" id="viajo"> Hoy estoy en otra ciudad</label>
+      <label id="campo-ciudad" hidden>Ciudad<input id="ciudad" placeholder="Ej. Medellín"></label>
+      <p class="msg" id="msg-dia" hidden></p>
+      <button type="button" class="primario" id="btn-sugerir">Sugerirme outfits</button>
+    </section>
+
+    <section id="sugerencias" aria-live="polite"></section>
+
+    <section class="tarjeta" id="bloque-claude" hidden>
+      <h2>¿Quieres afinarlo conversando?</h2>
+      <p class="sub">Abre Claude con tu día ya escrito. Usará tu conector <em>Armario</em> para ver tu ropa y tus fotos.</p>
+      <div class="fila">
+        <button type="button" class="secundario" id="btn-copiar">Copiar mensaje</button>
+        <a class="primario boton-enlace" id="btn-claude" target="_blank" rel="noopener">Abrir en Claude</a>
+      </div>
+      <p class="msg ok" id="msg-copiar" hidden></p>
+    </section>
+  </main>
+
+  <dialog id="dlg-motivo" aria-labelledby="motivo-titulo">
+    <h2 id="motivo-titulo">¿Qué no te gustó?</h2>
+    <div class="chips" id="chips-motivo"></div>
+    <input id="motivo-otro" placeholder="Otro motivo (opcional)">
+    <div class="fila">
+      <button type="button" class="secundario" id="motivo-cancelar">Cancelar</button>
+      <button type="button" class="primario" id="motivo-ok">Guardar</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./hoy.js"></script>
+</body>
+</html>

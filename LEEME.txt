@@ -1,20 +1,18 @@
-ARMARIO IA · FOTOS EN "MI ARMARIO"
-==================================
+ARMARIO IA · PANTALLA "HOY" (clima + sugerencias + Claude)
+==========================================================
 
-Copia cada archivo en la MISMA ruta dentro de tu carpeta Armario (reemplaza los existentes).
-NO se incluye web/config.js: el tuyo, con tu URL y tu llave, queda igual.
+Copia los archivos en la MISMA ruta dentro de Armario (si publicas desde docs/, cópialos dentro de docs/).
+Tu web/config.js no viene incluido y no se toca.
 
-  supabase/migrations/20261204000200_fotos.sql   (nuevo)  bucket privado de fotos + permisos
-  supabase/functions/mcp/index.ts                (cambia) herramienta ver_fotos para Claude
-  supabase/functions/mcp/motor.ts                (cambia) usa foto_path
-  supabase/functions/mcp/pruebas_test.ts         (cambia)
-  web/armario.html, web/armario.js               (nuevos) página Mi armario
-  web/estilos.css, web/index.html                (cambian) estilos + botón "Ir a mi armario"
+  web/hoy.html, web/hoy.js          (nuevos)  pantalla Hoy
+  web/lib/motor.js, web/lib/clima.js (nuevos) el mismo motor y clima del servidor, para el navegador
+  web/estilos.css, web/index.html, web/armario.html (cambian) menú Hoy / Mi armario / Cuenta
 
-Si renombraste la carpeta web a docs, copia los archivos de web/ dentro de docs/.
+No hay que tocar Supabase: ni migraciones ni deploy.
 
-Luego, en la terminal de VS Code, dentro de Armario:
+En la terminal (PowerShell, uno por uno):
+  git add .
+  git commit -m "Pantalla Hoy"
+  git push
 
-  1) npx supabase db push --remote
-  2) npx supabase functions deploy mcp --no-verify-jwt        (si falla por Docker o tiempo: agrega --use-api)
-  3) git add .  &&  git commit -m "Fotos en Mi armario"  &&  git push
+Espera 1-2 minutos, abre tu web y recarga con Ctrl+F5.
