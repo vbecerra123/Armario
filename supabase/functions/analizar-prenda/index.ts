@@ -11,7 +11,8 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const LLAVE = Deno.env.get('NVIDIA_API_KEY')
-const MODELO = Deno.env.get('NVIDIA_VLM_MODEL')
+// Limpia lo que suele colarse al copiar el id: espacios, comillas o el `"model":` del ejemplo de código.
+const MODELO = Deno.env.get('NVIDIA_VLM_MODEL')?.trim().replace(/^"?model"?\s*:\s*/i, '').replace(/^["'`]+|["'`,]+$/g, '').trim()
 const BASE = (Deno.env.get('NVIDIA_BASE_URL') ?? 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
 const MAX_BASE64 = 2_000_000 // ≈1,5 MB de imagen
 const ESPERA_MODELO = 60_000
@@ -111,6 +112,7 @@ function validar(j: Json, categorias: Item[], ocasiones: Item[]) {
 }
 
 async function preguntar(imagen: string, texto: string): Promise<string> {
+  const inicio = Date.now()
   let r: Response
   try {
     r = await fetch(`${BASE}/chat/completions`, {
@@ -127,20 +129,31 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
       signal: AbortSignal.timeout(ESPERA_MODELO),
     })
   } catch (e) {
+    console.log('modelo', JSON.stringify({ ms: Date.now() - inicio, error: (e as Error).name }))
     throw (e as Error).name === 'TimeoutError'
       ? new ErrorHttp(504, 'lento', 'La IA tardó demasiado. Intenta de nuevo.')
       : new ErrorHttp(502, 'sin_modelo', 'No pude conectarme con la IA. Intenta de nuevo.')
   }
   const cuerpo = await r.text()
-  console.log('modelo', JSON.stringify({ estado: r.status, ...(r.ok ? {} : { error: cuerpo.slice(0, 300) }) }))
+  if (!r.ok) {
+    // el id del modelo no es secreto, pero si parece una llave no se anota
+    const id = MODELO?.startsWith('nvapi-') ? '(parece una llave, no un modelo)' : JSON.stringify(MODELO)
+    console.log('modelo', JSON.stringify({ ms: Date.now() - inicio, estado: r.status, modelo: id, error: cuerpo.slice(0, 300) }))
+  }
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'La IA está ocupada, intenta en un minuto.')
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave de NVIDIA (NVIDIA_API_KEY) no es válida o venció.')
   // sin mostrar el valor del secreto: nunca se devuelve al cliente
   if (r.status === 404) throw new ErrorHttp(500, 'modelo_invalido', 'El modelo configurado no existe en NVIDIA. Revisa el secreto NVIDIA_VLM_MODEL.')
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo analizar la foto. Llena los datos a mano.')
   const j = JSON.parse(cuerpo)
-  const contenido = j?.choices?.[0]?.message?.content
-  return Array.isArray(contenido) ? contenido.map((p: Json) => p?.text ?? '').join('') : String(contenido ?? '')
+  const eleccion = j?.choices?.[0]
+  const contenido = eleccion?.message?.content
+  const texto = Array.isArray(contenido) ? contenido.map((p: Json) => p?.text ?? '').join('') : String(contenido ?? '')
+  console.log('modelo', JSON.stringify({
+    ms: Date.now() - inicio, estado: r.status, fin: eleccion?.finish_reason, largo: texto.length,
+    razonamiento: String(eleccion?.message?.reasoning_content ?? eleccion?.message?.reasoning ?? '').length, uso: j?.usage,
+  }))
+  return texto
 }
 
 Deno.serve(async (req) => {
@@ -170,7 +183,9 @@ Deno.serve(async (req) => {
     ])
 
     const texto = instrucciones(categorias, ocasiones)
+    const inicio = Date.now()
     for (let intento = 1; intento <= 2; intento++) {
+      if (intento === 2 && Date.now() - inicio > 40_000) break // no hay tiempo para otro intento
       const respuesta = await preguntar(imagen, intento === 1 ? texto : `${texto}\n\nIMPORTANTE: tu respuesta anterior no era válida. Responde SOLO el JSON y usa exactamente los nombres de las listas.`)
       const sugerencia = validar(extraerJson(respuesta), categorias, ocasiones)
       if (sugerencia) return responder({ sugerencia })
