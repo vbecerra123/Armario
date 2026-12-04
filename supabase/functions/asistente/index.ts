@@ -45,6 +45,46 @@ const responder = (cuerpo: unknown, estado = 200) =>
 // deno-lint-ignore no-explicit-any
 type Json = any
 
+// Herramienta propia de la web (no está en el MCP): el modelo la usa para que el chat muestre las fotos.
+const MOSTRAR = 'mostrar_outfits'
+const FUNCION_MOSTRAR = {
+  type: 'function',
+  function: {
+    name: MOSTRAR,
+    description: 'Muestra en el chat las fotos de los outfits que recomiendas. Úsala SIEMPRE que propongas uno o más outfits concretos, ' +
+      'con los prenda_id exactos (tómalos de generar_combinaciones o listar_prendas). Envíala en el mismo turno que tu respuesta final.',
+    parameters: {
+      type: 'object',
+      properties: {
+        outfits: {
+          type: 'array',
+          description: 'De 1 a 4 outfits, en el mismo orden en que los nombras en tu respuesta.',
+          items: {
+            type: 'object',
+            properties: {
+              titulo: { type: 'string', description: 'Nombre corto, por ejemplo "Opción 1: casual con capas"' },
+              prenda_ids: { type: 'array', items: { type: 'string' }, description: 'Ids de las prendas del outfit' },
+            },
+            required: ['titulo', 'prenda_ids'],
+          },
+        },
+      },
+      required: ['outfits'],
+    },
+  },
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Valida lo que mandó el modelo: solo ids con forma de uuid; RLS hace el resto al buscar las fotos. */
+function leerOutfits(args: Json) {
+  return (Array.isArray(args?.outfits) ? args.outfits : [])
+    .map((o: Json) => ({
+      titulo: String(o?.titulo ?? '').slice(0, 80),
+      prenda_ids: [...new Set((Array.isArray(o?.prenda_ids) ? o.prenda_ids : []).filter((id: Json) => typeof id === 'string' && UUID.test(id)))].slice(0, 8),
+    }))
+    .filter((o: Json) => o.prenda_ids.length)
+}
+
 // Las herramientas y las instrucciones son iguales para todos: se guardan mientras la función siga activa.
 let cache: { funciones: Json[]; instrucciones: string; version: string } | null = null
 
@@ -200,6 +240,8 @@ Perfil de la persona (ya cargado, no hace falta pedirlo con herramientas): ${per
 - Si necesitas varias herramientas independientes, pídelas todas a la vez en el mismo turno.
 - Si falta un dato clave (por ejemplo qué va a hacer hoy), pregúntalo en una línea antes de proponer.
 - Al proponer outfits, nombra las prendas exactas y en una frase di por qué funcionan. Usa viñetas con "- ".
+- Siempre que propongas outfits concretos, llama también a ${MOSTRAR} con sus prenda_id, en el mismo turno que tu respuesta:
+  así la persona ve las fotos. Si pide ver una prenda o un outfit guardado, también puedes usarla.
 - Usa **negritas** solo para nombres de prendas u opciones. No muestres ids ni JSON.
 - No puedes ver ni subir fotos ni borrar prendas aquí: eso se hace en "Mi armario".`
 }
@@ -207,22 +249,32 @@ Perfil de la persona (ya cargado, no hace falta pedirlo con herramientas): ${per
 // --------------------------------------------------------------- conversación
 async function conversar(mcp: ClienteMcp, mensajes: Json[], emitir: (e: Json) => void) {
   const usadas: string[] = []
+  const outfits: Json[] = []
   const ms = { modelo: 0, herramientas: 0 }
+  const funciones = [...cache!.funciones, FUNCION_MOSTRAR]
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
     emitir({ tipo: 'pensando' })
     let t = Date.now()
-    const m = await preguntarModelo(mensajes, cache!.funciones)
+    const m = await preguntarModelo(mensajes, funciones)
     ms.modelo += Date.now() - t
     mensajes.push(m)
-    if (!m.tool_calls?.length) {
-      return { respuesta: (m.content ?? '').trim() || 'No tengo una respuesta para eso. ¿Me lo dices de otra forma?', herramientas: usadas, ms }
+    const texto = (m.content ?? '').trim()
+    const llamadas: Json[] = m.tool_calls ?? []
+    for (const l of llamadas) {
+      if (l.function?.name !== MOSTRAR) continue
+      try { outfits.push(...leerOutfits(JSON.parse(l.function.arguments || '{}'))) } catch { /* argumentos inválidos: se ignoran */ }
     }
-    const nombres = m.tool_calls.map((l: Json) => l.function?.name)
+    // Termina si no pidió herramientas, o si solo pidió mostrar fotos y ya escribió su respuesta (ahorra una vuelta).
+    if (!llamadas.length || (texto && llamadas.every((l) => l.function?.name === MOSTRAR))) {
+      return { respuesta: texto || 'No tengo una respuesta para eso. ¿Me lo dices de otra forma?', herramientas: usadas, outfits: outfits.slice(0, 4), ms }
+    }
+    const nombres = llamadas.map((l: Json) => l.function?.name)
     emitir({ tipo: 'herramientas', nombres })
     t = Date.now()
     // Las herramientas que pide en un mismo turno se ejecutan en paralelo.
     const resultados = await Promise.all(m.tool_calls.map(async (llamada: Json) => {
       const nombre = llamada.function?.name
+      if (nombre === MOSTRAR) return 'Listo: las fotos se muestran debajo de tu respuesta.'
       if (OCULTAS.has(nombre)) return 'Error: esa herramienta no está disponible aquí.'
       try {
         return await mcp.llamar(nombre, JSON.parse(llamada.function.arguments || '{}'))
@@ -233,11 +285,11 @@ async function conversar(mcp: ClienteMcp, mensajes: Json[], emitir: (e: Json) =>
     }))
     ms.herramientas += Date.now() - t
     m.tool_calls.forEach((llamada: Json, i: number) => {
-      usadas.push(llamada.function?.name)
+      if (llamada.function?.name !== MOSTRAR) usadas.push(llamada.function?.name)
       mensajes.push({ role: 'tool', tool_call_id: llamada.id, name: llamada.function?.name, content: resultados[i] })
     })
   }
-  return { respuesta: 'Me enredé consultando tu armario. ¿Puedes preguntarlo de forma más concreta?', herramientas: usadas, ms }
+  return { respuesta: 'Me enredé consultando tu armario. ¿Puedes preguntarlo de forma más concreta?', herramientas: usadas, outfits: outfits.slice(0, 4), ms }
 }
 
 // --------------------------------------------------------------- servidor

@@ -77,7 +77,7 @@ async function enviar(texto) {
       escribiendo.innerHTML = '<i></i><i></i><i></i><span></span>'
       escribiendo.querySelector('span').textContent = estado
     })
-    const suyo = { role: 'assistant', content: data.respuesta, herramientas: data.herramientas ?? [] }
+    const suyo = { role: 'assistant', content: data.respuesta, herramientas: data.herramientas ?? [], outfits: data.outfits ?? [] }
     mensajes.push(suyo)
     escribiendo.remove(); pintar(suyo)
   } catch (e) {
@@ -161,6 +161,78 @@ function pintar(m) {
     for (const u of usadas) { const s = document.createElement('span'); s.textContent = u; caja.append(s) }
     b.append(caja)
   }
+  if (m.outfits?.length) pintarOutfits(m.outfits)
+}
+
+// ------------------------------------------------------------------ fotos de los outfits
+const BUCKET = 'prendas'
+const prendasVistas = new Map() // id → { nombre, categoria, foto_path }
+const urlsFirmadas = new Map()  // ruta → { url, vence }
+
+/** Pinta las tarjetas enseguida y luego carga los datos y las fotos con la sesión de la persona (RLS). */
+function pintarOutfits(outfits) {
+  const caja = document.createElement('div')
+  caja.className = 'outfits-chat'
+  $('#mensajes').append(caja)
+  const tarjetas = outfits.map((o) => {
+    const t = document.createElement('article'); t.className = 'outfit-chat'
+    const h = document.createElement('h3'); h.textContent = o.titulo || 'Outfit'
+    const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
+    for (const id of o.prenda_ids) {
+      const f = document.createElement('figure'); f.dataset.id = id
+      f.innerHTML = '<div class="sin-imagen-mini cargando-foto"></div><figcaption></figcaption>'
+      fotos.append(f)
+    }
+    t.append(h, fotos); caja.append(t)
+    return t
+  })
+  completarOutfits(tarjetas).catch(() => {})
+}
+
+async function completarOutfits(tarjetas) {
+  const ids = [...new Set(tarjetas.flatMap((t) => [...t.querySelectorAll('figure')].map((f) => f.dataset.id)))]
+  const faltan = ids.filter((id) => !prendasVistas.has(id))
+  if (faltan.length) {
+    const { data } = await supabase.from('v_prendas').select('id, nombre, categoria, foto_path').in('id', faltan)
+    for (const p of data ?? []) prendasVistas.set(p.id, p)
+  }
+  const ahora = Date.now()
+  const rutas = ids.map((id) => prendasVistas.get(id)?.foto_path).filter((r) => r && !(urlsFirmadas.get(r)?.vence > ahora))
+  if (rutas.length) {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls([...new Set(rutas)], 3600)
+    for (const f of data ?? []) if (f.signedUrl) urlsFirmadas.set(f.path, { url: f.signedUrl, vence: ahora + 55 * 60_000 })
+  }
+  for (const t of tarjetas) {
+    for (const f of t.querySelectorAll('figure')) {
+      const p = prendasVistas.get(f.dataset.id)
+      if (!p) { f.remove(); continue } // id que no es de su armario
+      f.querySelector('figcaption').textContent = p.nombre
+      const url = p.foto_path && urlsFirmadas.get(p.foto_path)?.url
+      const marco = f.querySelector('.sin-imagen-mini')
+      if (url) {
+        const img = document.createElement('img'); img.src = url; img.alt = p.nombre; img.loading = 'lazy'
+        img.addEventListener('click', () => ampliar(url, p.nombre))
+        marco.replaceWith(img)
+      } else {
+        marco.classList.remove('cargando-foto'); marco.textContent = p.categoria
+      }
+    }
+    if (!t.querySelector('figure')) t.remove()
+  }
+  bajar()
+}
+
+function ampliar(url, nombre) {
+  let d = $('#dlg-foto')
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'dlg-foto'; d.className = 'dlg-foto'
+    d.innerHTML = '<img alt=""><p></p>'
+    d.addEventListener('click', () => d.close())
+    document.body.append(d)
+  }
+  d.querySelector('img').src = url; d.querySelector('img').alt = nombre
+  d.querySelector('p').textContent = nombre
+  d.showModal()
 }
 
 /** Markdown mínimo y seguro: párrafos, viñetas, listas numeradas y **negritas**. */
