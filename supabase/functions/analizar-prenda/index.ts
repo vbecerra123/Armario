@@ -148,12 +148,12 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
   const j = JSON.parse(cuerpo)
   const eleccion = j?.choices?.[0]
   const contenido = eleccion?.message?.content
-  const texto = Array.isArray(contenido) ? contenido.map((p: Json) => p?.text ?? '').join('') : String(contenido ?? '')
+  const salida = Array.isArray(contenido) ? contenido.map((p: Json) => p?.text ?? '').join('') : String(contenido ?? '')
   console.log('modelo', JSON.stringify({
-    ms: Date.now() - inicio, estado: r.status, fin: eleccion?.finish_reason, largo: texto.length,
+    ms: Date.now() - inicio, estado: r.status, fin: eleccion?.finish_reason, largo: salida.length,
     razonamiento: String(eleccion?.message?.reasoning_content ?? eleccion?.message?.reasoning ?? '').length, uso: j?.usage,
   }))
-  return texto
+  return salida
 }
 
 Deno.serve(async (req) => {
