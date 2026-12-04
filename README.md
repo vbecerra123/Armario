@@ -125,25 +125,21 @@ Ten en cuenta:
 
 ---
 
-### 10. Fotos más bonitas
-Cuando alguien toma o elige la foto de una prenda, en la web y en el celular:
+### 10. Fotos de catálogo (gratis, en el dispositivo)
+**Web (Mi armario):** al elegir la foto, el navegador quita el fondo, centra la prenda sobre un fondo crema (#F4F1EC, 1080×1440) con una sombra suave y corrige un poco la luz y el color, medidos solo sobre la prenda. Muestra **Antes / Después** para elegir cuál guardar. La foto no sale del dispositivo y no hace falta ninguna llave.
 
-- **Ajuste automático (gratis, siempre):** en el mismo dispositivo se corrige el balance de blancos, se estiran los niveles de luz, se aclara un poco si está oscura, se sube levemente la saturación y se enfoca suave. Los topes son bajos para que la prenda conserve su color real. El botón **↺ Original** vuelve a la foto sin tocar.
-- **✨ Mejorar con IA (opcional):** quita el fondo y deja la prenda sola, centrada, sobre fondo blanco, como en una tienda. También sirve para fotos ya guardadas: abre la prenda y pulsa el botón.
+- Casilla **Mejorar foto automáticamente** (activada por defecto) y botón **✨ Mejorar foto** para hacerlo a mano, también con fotos ya guardadas.
+- **Modo liviano**: usa un modelo pequeño. Las preferencias quedan guardadas en el navegador.
+- Si no se distingue la prenda o el modelo falla, solo se corrige la luz y el color, y siempre se puede guardar la original.
 
-Para activar la IA:
+| Modo | Modelo | Licencia | Descarga (una sola vez) |
+|---|---|---|---|
+| Normal | [studioludens/birefnet-lite-512](https://huggingface.co/studioludens/birefnet-lite-512) (fp16). Con WebGPU si hay; si no, en el procesador (más lento) | MIT | ~98 MB |
+| Liviano | [BritishWerewolf/U-2-Netp](https://huggingface.co/BritishWerewolf/U-2-Netp) | Apache-2.0 | ~4,6 MB |
 
-1. Aplica la migración del contador diario: `npx supabase db push`.
-2. Usa una llave de Google AI Studio **con facturación activa**. Los modelos de imágenes de Gemini no tienen cupo gratis: cada foto cuesta unos US$0,04–0,07 ([precios](https://ai.google.dev/gemini-api/docs/pricing)). Si no defines `GEMINI_API_KEY`, se usa `LLM_API_KEY`, la llave del asistente.
-   ```bash
-   npx supabase secrets set GEMINI_API_KEY=TU_LLAVE
-   ```
-3. Despliega la función:
-   ```bash
-   npx supabase functions deploy mejorar-foto --no-verify-jwt
-   ```
+Además del modelo, el motor [ONNX Runtime Web](https://onnxruntime.ai) 1.31.1 (MIT) baja un archivo WebAssembly desde jsDelivr. Todo queda en la caché del navegador. U-2-Netp recorta mal las prendas claras sobre fondos claros; por eso el modo normal usa BiRefNet aunque no haya WebGPU. No usar `briaai/RMBG-1.4` ni `RMBG-2.0` (no permiten uso comercial) ni `ISNet-ONNX` (AGPL).
 
-Secretos opcionales: `IMG_MODEL` (por defecto `gemini-3.1-flash-image-preview`; cámbialo si Google lo retira) y `MEJORAS_POR_DIA` (tope por persona en 24 horas, por defecto 15).
+**Celular:** por ahora solo hace el ajuste automático de luz y color con Skia (`@shopify/react-native-skia`), con el botón **↺ Usar original**. Skia tiene código nativo: hay que generar una build nueva con EAS; Expo Go no sirve.
 
 ### 11. Rellenar los datos de la prenda con IA (gratis, NVIDIA)
 Al elegir la foto de una prenda nueva, la IA sugiere tipo, colores, estampado, formalidad, calidez, si sirve para lluvia, ocasiones y un nombre. No guarda nada: la persona revisa y pulsa Guardar. También está el botón **🪄 Rellenar con IA** para usarlo cuando quieras, incluso al editar. Las personas que usan la app no configuran nada: la llave es tuya y vive en el servidor.
@@ -156,9 +152,8 @@ Al elegir la foto de una prenda nueva, la IA sugiere tipo, colores, estampado, f
    ```
 3. Despliega: `npx supabase functions deploy analizar-prenda --no-verify-jwt`
 
-Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
+Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. Si el modelo principal tarda más de 45 s o falla, se reintenta con `NVIDIA_VLM_MODEL_RESPALDO` (opcional; por defecto `google/gemma-3-12b-it`, `off` para desactivarlo). Los ids exactos están en `https://integrate.api.nvidia.com/v1/models`. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
 
-En el celular, el ajuste automático usa Skia (`@shopify/react-native-skia`), que tiene código nativo: hay que generar una build nueva con EAS; Expo Go no sirve.
 
 ## Herramientas del servidor MCP
 

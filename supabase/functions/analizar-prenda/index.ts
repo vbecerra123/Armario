@@ -12,10 +12,16 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const LLAVE = Deno.env.get('NVIDIA_API_KEY')
 // Limpia lo que suele colarse al copiar el id: espacios, comillas o el `"model":` del ejemplo de código.
-const MODELO = Deno.env.get('NVIDIA_VLM_MODEL')?.trim().replace(/^"?model"?\s*:\s*/i, '').replace(/^["'`]+|["'`,]+$/g, '').trim()
+const limpiarId = (v?: string) => v?.trim().replace(/^"?model"?\s*:\s*/i, '').replace(/^["'`]+|["'`,]+$/g, '').trim() || undefined
+const MODELO = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL'))
+// Si el principal tarda o falla, se reintenta una vez con este (pequeño y rápido). "off" para no usar respaldo.
+const RESPALDO_ENV = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')) ?? 'google/gemma-3-12b-it'
+const RESPALDO = RESPALDO_ENV === 'off' ? undefined : RESPALDO_ENV
 const BASE = (Deno.env.get('NVIDIA_BASE_URL') ?? 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
 const MAX_BASE64 = 2_000_000 // ≈1,5 MB de imagen
-const ESPERA_MODELO = 60_000
+// Tiempos: la web espera 130 s y la función tiene ~150 s en total.
+const ESPERA_PRINCIPAL = 45_000
+const ESPERA_RESPALDO = 50_000
 
 // Igual que COLORES (docs/app.js) y ESTAMPADOS (movil/src/constants/colores.ts)
 const COLORES = ['negro', 'blanco', 'gris', 'beige', 'crema', 'hueso', 'camel', 'café', 'kaki', 'azul marino', 'azul', 'denim',
@@ -111,7 +117,7 @@ function validar(j: Json, categorias: Item[], ocasiones: Item[]) {
   }
 }
 
-async function preguntar(imagen: string, texto: string): Promise<string> {
+async function preguntar(modelo: string, espera: number, imagen: string, texto: string): Promise<string> {
   const inicio = Date.now()
   let r: Response
   try {
@@ -119,17 +125,17 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLAVE}`, Accept: 'application/json' },
       body: JSON.stringify({
-        model: MODELO,
+        model: modelo,
         // la imagen antes del texto
         messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: imagen } }, { type: 'text', text: texto }] }],
         temperature: 0.1,
         max_tokens: 2048,
         stream: false,
       }),
-      signal: AbortSignal.timeout(ESPERA_MODELO),
+      signal: AbortSignal.timeout(espera),
     })
   } catch (e) {
-    console.log('modelo', JSON.stringify({ ms: Date.now() - inicio, error: (e as Error).name }))
+    console.log('modelo', JSON.stringify({ modelo, ms: Date.now() - inicio, error: (e as Error).name }))
     throw (e as Error).name === 'TimeoutError'
       ? new ErrorHttp(504, 'lento', 'La IA tardó demasiado. Intenta de nuevo.')
       : new ErrorHttp(502, 'sin_modelo', 'No pude conectarme con la IA. Intenta de nuevo.')
@@ -137,7 +143,7 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
   const cuerpo = await r.text()
   if (!r.ok) {
     // el id del modelo no es secreto, pero si parece una llave no se anota
-    const id = MODELO?.startsWith('nvapi-') ? '(parece una llave, no un modelo)' : JSON.stringify(MODELO)
+    const id = modelo.startsWith('nvapi-') ? '(parece una llave, no un modelo)' : modelo
     console.log('modelo', JSON.stringify({ ms: Date.now() - inicio, estado: r.status, modelo: id, error: cuerpo.slice(0, 300) }))
   }
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'La IA está ocupada, intenta en un minuto.')
@@ -150,7 +156,7 @@ async function preguntar(imagen: string, texto: string): Promise<string> {
   const contenido = eleccion?.message?.content
   const salida = Array.isArray(contenido) ? contenido.map((p: Json) => p?.text ?? '').join('') : String(contenido ?? '')
   console.log('modelo', JSON.stringify({
-    ms: Date.now() - inicio, estado: r.status, fin: eleccion?.finish_reason, largo: salida.length,
+    modelo, ms: Date.now() - inicio, estado: r.status, fin: eleccion?.finish_reason, largo: salida.length,
     razonamiento: String(eleccion?.message?.reasoning_content ?? eleccion?.message?.reasoning ?? '').length, uso: j?.usage,
   }))
   return salida
@@ -183,15 +189,23 @@ Deno.serve(async (req) => {
     ])
 
     const texto = instrucciones(categorias, ocasiones)
-    const inicio = Date.now()
-    for (let intento = 1; intento <= 2; intento++) {
-      if (intento === 2 && Date.now() - inicio > 40_000) break // no hay tiempo para otro intento
-      const respuesta = await preguntar(imagen, intento === 1 ? texto : `${texto}\n\nIMPORTANTE: tu respuesta anterior no era válida. Responde SOLO el JSON y usa exactamente los nombres de las listas.`)
-      const sugerencia = validar(extraerJson(respuesta), categorias, ocasiones)
-      if (sugerencia) return responder({ sugerencia })
-      console.log('respuesta no válida', JSON.stringify({ intento, respuesta: respuesta.slice(0, 400) }))
+    // 1.º el modelo principal; si tarda, está ocupado o responde algo inválido, 2.º el respaldo (o el mismo otra vez)
+    const intentos = [{ modelo: MODELO, espera: ESPERA_PRINCIPAL }, { modelo: RESPALDO ?? MODELO, espera: ESPERA_RESPALDO }]
+    const reintentables = new Set(['lento', 'limite', 'error_modelo', 'sin_modelo', 'modelo_invalido'])
+    let ultimo = new ErrorHttp(422, 'no_valida', 'La IA no reconoció bien la prenda. Llena los datos a mano.')
+    for (const [i, { modelo, espera }] of intentos.entries()) {
+      try {
+        const respuesta = await preguntar(modelo, espera, imagen, i === 0 ? texto
+          : `${texto}\n\nIMPORTANTE: responde SOLO el JSON y usa exactamente los nombres de las listas.`)
+        const sugerencia = validar(extraerJson(respuesta), categorias, ocasiones)
+        if (sugerencia) return responder({ sugerencia, modelo })
+        console.log('respuesta no válida', JSON.stringify({ modelo, respuesta: respuesta.slice(0, 400) }))
+      } catch (e) {
+        if (!(e instanceof ErrorHttp) || !reintentables.has(e.codigo)) throw e
+        ultimo = e
+      }
     }
-    throw new ErrorHttp(422, 'no_valida', 'La IA no reconoció bien la prenda. Llena los datos a mano.')
+    throw ultimo
   } catch (e) {
     if (e instanceof ErrorHttp) return responder({ error: e.message, codigo: e.codigo }, e.estado)
     console.error(e)

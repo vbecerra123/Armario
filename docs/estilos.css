@@ -213,7 +213,13 @@ dialog h2 { margin: 0 0 14px; font-size: 1.25rem; }
 #acciones-foto button { flex: 1; padding: 11px; }
 #estado-foto { margin: 6px 0 0; color: var(--suave); }
 #estado-foto:empty { display: none; }
-#btn-rellenar { width: 100%; margin-top: 8px; padding: 11px; }
+.comparar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opcion-foto { padding: 6px; border: 2px solid var(--borde); background: var(--fondo-2); color: var(--texto); display: grid; gap: 6px; font-size: .82rem; font-weight: 600; }
+.opcion-foto img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 10px; background: var(--fondo); }
+.opcion-foto[aria-pressed="true"] { border-color: var(--a1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a1) 25%, transparent); }
+.opciones-foto { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-top: 8px; }
+.opciones-foto .check { margin: 0; }
+#btn-liviano[aria-pressed="true"]::after { content: ' ✓'; }
 #estado-ia { margin: 6px 0 0; color: var(--suave); }
 #estado-ia.ia-ok { color: var(--ok); }
 #estado-ia:empty { display: none; }

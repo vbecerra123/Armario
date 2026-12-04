@@ -1,5 +1,5 @@
 import { supabase, $, mensaje, traducir, COLORES, montarNav } from './app.js'
-import { mejorarLienzo, mejorarConIA } from './lib/mejora.js'
+import { mejorarFoto, modeloDescargado } from './lib/mejorar-foto.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 montarNav('armario')
@@ -19,9 +19,15 @@ const CALIDEZ = ['', 'Muy fresca', 'Fresca', 'Normal', 'Abriga', 'Muy abrigada']
 let usuario, categorias = [], ocasiones = [], prendas = [], urls = {}
 let filtro = new URLSearchParams(location.search).get('tipo') ?? 'todo'
 let editando = null // prenda en edición o null si es nueva
-let fotoNueva = null // Blob comprimido pendiente de subir
-let fotoOriginal = null // la foto elegida, comprimida pero sin ajustes (para volver a ella)
-let mejorandoIA = false
+let fotoNueva = null // Blob que se sube al guardar (null = no cambiar la foto)
+let fotoOriginal = null // la foto elegida (o la guardada, si se mejora una existente), sin ajustes
+let fotoMejorada = null // resultado de mejorarFoto
+let origenGuardado = false // fotoOriginal es la foto que ya estaba guardada
+let usar = 'mejorada' // qué versión se guarda: 'mejorada' | 'original'
+let procesando = 0 // turno de la mejora en curso (0 = ninguna); para ignorar resultados viejos
+let urlsVista = [] // object URLs que hay que liberar
+const PREFS_FOTO = 'armario-foto'
+const prefsFoto = { auto: true, liviano: false, ...JSON.parse(localStorage.getItem(PREFS_FOTO) || '{}') }
 let analisis = 0 // turno del último "Rellenar con IA" (para ignorar respuestas viejas)
 let coloresElegidos = []
 
@@ -161,11 +167,24 @@ function prepararFormulario() {
   form.addEventListener('input', () => mensaje(msgForm, ''))
 
   for (const input of [$('#in-camara'), $('#in-galeria')]) input.addEventListener('change', () => elegirFoto(input))
-  $('#btn-ia').addEventListener('click', mejorarIA)
+  $('#btn-mejorar').addEventListener('click', () => procesarFoto())
   $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
-  $('#btn-original').addEventListener('click', () => { fotoNueva = fotoOriginal; mostrarFoto(vistaActual()) })
+  $('#op-original').addEventListener('click', () => elegirVersion('original'))
+  $('#op-mejorada').addEventListener('click', () => elegirVersion('mejorada'))
+  const auto = $('#auto-mejorar'), liviano = $('#btn-liviano')
+  auto.checked = prefsFoto.auto
+  liviano.setAttribute('aria-pressed', String(prefsFoto.liviano))
+  auto.addEventListener('change', () => guardarPrefsFoto({ auto: auto.checked }))
+  liviano.addEventListener('click', () => {
+    guardarPrefsFoto({ liviano: !prefsFoto.liviano })
+    liviano.setAttribute('aria-pressed', String(prefsFoto.liviano))
+    $('#estado-foto').textContent = prefsFoto.liviano
+      ? 'Modo liviano: descarga ~5 MB, pero recorta peor las prendas claras sobre fondo claro.'
+      : 'Modo calidad: descarga ~100 MB la primera vez (mejor con WiFi).'
+  })
   $('#btn-agregar').addEventListener('click', () => abrir(null))
   $('#btn-cancelar').addEventListener('click', () => dlg.close())
+  dlg.addEventListener('close', () => { procesando = 0; analisis++; limpiarVista() })
   $('#btn-eliminar').addEventListener('click', eliminar)
   form.addEventListener('submit', guardar)
 }
@@ -193,7 +212,8 @@ function marcarColores() {
 }
 
 function abrir(p) {
-  editando = p; fotoNueva = null; fotoOriginal = null; analisis++
+  editando = p; analisis++
+  reiniciarFoto()
   $('#estado-ia').textContent = ''
   form.reset(); mensaje(msgForm, '')
   $('#dlg-titulo').textContent = p ? 'Editar prenda' : 'Agregar prenda'
@@ -213,20 +233,56 @@ function abrir(p) {
   const elegidas = new Set(p?.ocasiones ?? [])
   $('#chips-ocasiones').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(elegidas.has(c.textContent))))
   form.formalidad.dispatchEvent(new Event('input'))
-  mostrarFoto(p?.foto_path ? urls[p.foto_path] : null)
+  mostrarFoto()
   dlg.showModal()
 }
 
-function vistaActual() {
-  if (fotoNueva) return URL.createObjectURL(fotoNueva)
-  return editando?.foto_path ? urls[editando.foto_path] : null
+function guardarPrefsFoto(cambios) {
+  Object.assign(prefsFoto, cambios)
+  localStorage.setItem(PREFS_FOTO, JSON.stringify(prefsFoto))
 }
 
-function mostrarFoto(src) {
-  $('#vista-foto').hidden = !src; $('#sin-foto').hidden = !!src
-  if (src) $('#vista-foto').src = src
-  $('#acciones-foto').hidden = !src; $('#btn-rellenar').hidden = !src
-  $('#btn-original').hidden = !fotoNueva || fotoNueva === fotoOriginal
+function reiniciarFoto() {
+  fotoNueva = null; fotoOriginal = null; fotoMejorada = null; origenGuardado = false; usar = 'mejorada'; procesando = 0
+  $('#estado-foto').textContent = ''
+}
+
+function limpiarVista() {
+  for (const u of urlsVista) URL.revokeObjectURL(u)
+  urlsVista = []
+}
+
+function urlDe(blob) {
+  const u = URL.createObjectURL(blob)
+  urlsVista.push(u)
+  return u
+}
+
+/** Muestra la foto: Antes/Después si hay mejorada; si no, la nueva o la guardada. */
+function mostrarFoto() {
+  limpiarVista()
+  const comparar = !!(fotoOriginal && fotoMejorada)
+  const sola = comparar ? null : fotoOriginal ? urlDe(fotoOriginal) : editando?.foto_path ? urls[editando.foto_path] : null
+  $('#comparar').hidden = !comparar
+  $('#vista-foto').hidden = !sola
+  $('#sin-foto').hidden = comparar || !!sola
+  if (sola) $('#vista-foto').src = sola
+  if (comparar) {
+    $('#img-antes').src = urlDe(fotoOriginal)
+    $('#img-despues').src = urlDe(fotoMejorada)
+    $('#op-original').setAttribute('aria-pressed', String(usar === 'original'))
+    $('#op-mejorada').setAttribute('aria-pressed', String(usar === 'mejorada'))
+  }
+  $('#acciones-foto').hidden = !(comparar || sola)
+  $('#btn-mejorar').hidden = comparar
+}
+
+function elegirVersion(version) {
+  usar = version
+  // si "original" es la foto que ya estaba guardada, no hay nada nuevo que subir
+  fotoNueva = usar === 'mejorada' && fotoMejorada ? fotoMejorada : origenGuardado ? null : fotoOriginal
+  $('#op-original').setAttribute('aria-pressed', String(usar === 'original'))
+  $('#op-mejorada').setAttribute('aria-pressed', String(usar === 'mejorada'))
 }
 
 async function elegirFoto(input) {
@@ -234,43 +290,59 @@ async function elegirFoto(input) {
   input.value = ''
   if (!archivo) return
   try {
-    const lienzo = await reducir(archivo)
-    fotoOriginal = await aJpeg(lienzo)
-    mejorarLienzo(lienzo) // ajuste automático de luz y color (gratis, en el navegador)
-    fotoNueva = await aJpeg(lienzo)
-    mostrarFoto(URL.createObjectURL(fotoNueva))
+    reiniciarFoto()
+    fotoOriginal = await aJpeg(await reducir(archivo))
+    elegirVersion('original')
+    mostrarFoto()
     mensaje(msgForm, '')
-    if (!editando) rellenarConIA() // prenda nueva: sugerir los datos de una vez
   } catch (_) {
-    fotoNueva = null; fotoOriginal = null
-    mensaje(msgForm, 'No pude leer esa imagen. Usa una foto JPG o PNG, o tómala con "Tomar foto".')
+    reiniciarFoto(); mostrarFoto()
+    mensaje(msgForm, 'No pude leer esa imagen. Usa una foto JPG o PNG, o tómala con "Tomar foto". Las fotos HEIC de iPhone no siempre se pueden leer: cámbialas a JPG.')
+    return
   }
+  if (!editando) rellenarConIA() // prenda nueva: sugerir los datos de una vez
+  if (prefsFoto.auto) procesarFoto()
 }
 
-async function mejorarIA() {
-  if (mejorandoIA) return
-  const boton = $('#btn-ia'), guardarBtn = $('#btn-guardar')
+const ETAPAS = { fondo: 'Quitando el fondo…', color: 'Ajustando luz y color…' }
+
+/** Quita el fondo y deja la foto de catálogo (en el navegador). Mientras tanto, Guardar queda deshabilitado. */
+async function procesarFoto() {
+  if (procesando) return
+  const turno = Date.now()
+  const estado = $('#estado-foto'), botonMejorar = $('#btn-mejorar'), botonGuardar = $('#btn-guardar')
   try {
-    // mejor partir de la foto sin ajustes; si no hay nueva, de la que ya está guardada
-    let fuente = fotoOriginal ?? fotoNueva
-    if (!fuente && editando?.foto_path) fuente = await (await fetch(urls[editando.foto_path])).blob()
-    if (!fuente) return
-    mejorandoIA = true; boton.disabled = true; guardarBtn.disabled = true
-    boton.textContent = 'Mejorando…'
-    $('#estado-foto').textContent = 'Quitando el fondo… puede tardar unos 15 segundos.'
-    mensaje(msgForm, '')
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
-    const resultado = await mejorarConIA(fuente, session.access_token)
-    const img = new Image(); img.src = resultado; await img.decode()
-    fotoNueva = await aJpeg(await reducir(img))
-    mostrarFoto(URL.createObjectURL(fotoNueva))
+    if (!fotoOriginal && editando?.foto_path) {
+      fotoOriginal = await (await fetch(urls[editando.foto_path])).blob()
+      origenGuardado = true
+    }
+    if (!fotoOriginal) return
+    procesando = turno
+    botonMejorar.disabled = true; botonGuardar.disabled = true
+    const modo = prefsFoto.liviano ? 'liviano' : 'auto'
+    const wifi = (await modeloDescargado(modo)) ? '' : ' · mejor con WiFi'
+    estado.textContent = 'Preparando…'
+    const r = await mejorarFoto(fotoOriginal, {
+      modo,
+      onProgreso: ({ etapa, porcentaje }) => {
+        if (procesando !== turno) return
+        estado.textContent = etapa === 'descarga'
+          ? `Descargando modelo (solo la primera vez)… ${porcentaje} %${wifi}`
+          : ETAPAS[etapa] ?? estado.textContent
+      },
+    })
+    if (procesando !== turno) return // se cerró el formulario o se eligió otra foto
+    fotoMejorada = r.mejorada
+    elegirVersion('mejorada')
+    mostrarFoto()
+    estado.textContent = r.aviso ?? `Listo (${(r.ms / 1000).toFixed(1)} s). Elige cuál guardar.`
   } catch (err) {
-    mensaje(msgForm, err.message)
+    if (procesando !== turno) return
+    console.error(err)
+    estado.textContent = 'No pude mejorar la foto. Puedes guardar la original.'
   } finally {
-    mejorandoIA = false; boton.disabled = false; guardarBtn.disabled = false
-    boton.textContent = '✨ Mejorar con IA'
-    $('#estado-foto').textContent = ''
+    if (procesando === turno) procesando = 0
+    botonMejorar.disabled = false; botonGuardar.disabled = false
   }
 }
 
@@ -355,7 +427,7 @@ function aJpeg(lienzo) {
 
 async function guardar(e) {
   e.preventDefault()
-  if (mejorandoIA) return mensaje(msgForm, 'Espera a que termine de mejorar la foto.')
+  if (procesando) return mensaje(msgForm, 'Espera a que termine de mejorar la foto.')
   const nombre = form.nombre.value.trim()
   if (!nombre) return mensaje(msgForm, 'Ponle un nombre a la prenda.')
   if (!form.categoria.value) return mensaje(msgForm, 'Elige el tipo de prenda.')

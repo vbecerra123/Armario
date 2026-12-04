@@ -47,30 +47,6 @@ async function comprimir(foto: { uri: string; width?: number; height?: number },
   return guardada.uri
 }
 
-/**
- * Manda la foto a la IA (función "mejorar-foto"): quita el fondo y la deja como foto de tienda.
- * Acepta una uri local o una URL firmada de una foto ya guardada. Devuelve la uri local del resultado.
- */
-export async function mejorarConIA(uri: string): Promise<string> {
-  const imagen = await aBase64(uri)
-  const { data, error } = await supabase.functions.invoke('mejorar-foto', { body: { imagen, mime: 'image/jpeg' } })
-  if (error) {
-    // el cuerpo trae el mensaje en español de la función
-    const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
-    throw new Error(cuerpo?.error ?? 'No pude mejorar la foto con IA. Revisa tu internet e intenta de nuevo.')
-  }
-  const tipo: string = data?.mime ?? 'image/png'
-  let resultado: string
-  if (Platform.OS === 'web') {
-    resultado = `data:${tipo};base64,${data.imagen}`
-  } else {
-    const archivo = new File(Paths.cache, `ia-${Date.now()}.${tipo.split('/')[1] ?? 'png'}`)
-    await archivo.write(data.imagen, { encoding: 'base64' })
-    resultado = archivo.uri
-  }
-  return comprimir({ uri: resultado })
-}
-
 export type Sugerencia = {
   categoria_id: number
   categoria: string

@@ -34,12 +34,19 @@
       <div class="foto-campo">
         <img id="vista-foto" alt="" hidden>
         <div id="sin-foto" class="sin-foto">Sin foto</div>
-        <div class="fila-botones" id="acciones-foto" hidden>
-          <button type="button" class="secundario" id="btn-ia">✨ Mejorar con IA</button>
-          <button type="button" class="secundario" id="btn-original" hidden>↺ Original</button>
+        <div id="comparar" class="comparar" hidden>
+          <button type="button" class="opcion-foto" id="op-original" aria-pressed="false">
+            <img id="img-antes" alt="Foto original"><span>Antes · usar original</span>
+          </button>
+          <button type="button" class="opcion-foto" id="op-mejorada" aria-pressed="true">
+            <img id="img-despues" alt="Foto mejorada"><span>Después · usar mejorada</span>
+          </button>
         </div>
         <p class="ayuda" id="estado-foto" aria-live="polite"></p>
-        <button type="button" class="secundario" id="btn-rellenar">🪄 Rellenar con IA</button>
+        <div class="fila-botones" id="acciones-foto" hidden>
+          <button type="button" class="secundario" id="btn-mejorar">✨ Mejorar foto</button>
+          <button type="button" class="secundario" id="btn-rellenar">🪄 Rellenar con IA</button>
+        </div>
         <p class="ayuda" id="estado-ia" aria-live="polite"></p>
         <div class="fila-botones">
           <label class="secundario boton-archivo">Tomar foto
@@ -48,6 +55,10 @@
           <label class="secundario boton-archivo">Elegir de la galería
             <input type="file" accept="image/*" id="in-galeria" hidden>
           </label>
+        </div>
+        <div class="opciones-foto">
+          <label class="check"><input type="checkbox" id="auto-mejorar" checked> Mejorar foto automáticamente</label>
+          <button type="button" class="enlace" id="btn-liviano" aria-pressed="false">Modo liviano</button>
         </div>
       </div>
 
