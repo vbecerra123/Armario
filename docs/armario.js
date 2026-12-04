@@ -1,4 +1,6 @@
-import { supabase, $, mensaje, traducir } from './app.js'
+import { supabase, $, mensaje, traducir, COLORES, montarNav } from './app.js'
+
+montarNav('armario')
 
 const BUCKET = 'prendas'
 const LADO_MAX = 1280 // px del lado más largo al comprimir
@@ -8,13 +10,6 @@ const GRUPOS = [
   ['todo', 'Todo'], ['superior', 'Arriba'], ['inferior', 'Abajo'], ['completo', 'Vestidos y enterizos'],
   ['abrigo', 'Abrigos'], ['calzado', 'Calzado'], ['accesorio', 'Accesorios'], ['pijama', 'Pijamas'], ['deporte', 'Deporte'],
 ]
-const COLORES = {
-  negro: '#1d1d1d', blanco: '#ffffff', gris: '#9a9a9a', beige: '#d9c7a7', crema: '#f2e8d0', hueso: '#ece4d4',
-  camel: '#b8864f', 'café': '#6b4426', kaki: '#a39a6b', 'azul marino': '#1f2d52', azul: '#2f6fd1', denim: '#4a6a93',
-  celeste: '#9cc8ec', verde: '#2f8a4b', 'verde oliva': '#6b6b2f', rojo: '#c62828', vinotinto: '#6d1a2a',
-  rosado: '#f2a7bf', lila: '#c3a6e0', morado: '#6a3d9a', amarillo: '#f3d33b', mostaza: '#c9a227',
-  naranja: '#ef7d22', terracota: '#c0603d', dorado: '#c9a64b', plateado: '#c4c7cc',
-}
 const FORMALIDAD = ['', 'Muy casual (casa, deporte)', 'Casual', 'Smart casual', 'Formal (oficina)', 'Gala']
 const CALIDEZ = ['', 'Muy fresca', 'Fresca', 'Normal', 'Abriga', 'Muy abrigada']
 

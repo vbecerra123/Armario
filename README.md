@@ -7,6 +7,7 @@ armario-app/
 ├── supabase/
 │   ├── config.toml
 │   ├── migrations/20261204000000_esquema_armario.sql   ← tablas, catálogos, seguridad (RLS)
+│   ├── functions/asistente/index.ts                    ← chat de la web (modelo gratis + tu MCP)
 │   └── functions/mcp/                                  ← servidor MCP (Edge Function)
 │       ├── index.ts        herramientas que usa Claude
 │       ├── motor.ts        motor de combinaciones (reutilizable en la APK)
@@ -15,6 +16,10 @@ armario-app/
 │       └── deno.json
 └── docs/                                               ← web de cuentas, se publica en GitHub Pages
     ├── index.html          crear cuenta / entrar / recuperar contraseña
+    ├── hoy.html            clima, tu día y sugerencias de outfits
+    ├── armario.html        tus prendas con fotos
+    ├── asistente.html      chat con el asistente (sin salir de la web)
+    ├── ajustes.html        perfil, colores, apariencia, conector, cuenta y datos
     ├── oauth/consent.html  pantalla "Permitir" que ve la persona al conectar Claude
     ├── app.js, estilos.css
     └── config.js           ← aquí van la URL y la llave pública de tu proyecto
@@ -94,6 +99,27 @@ Mándales el link de tu web. Cada uno crea su cuenta y agrega el conector en **s
 Este mismo proyecto de Google servirá en la fase 2 para guardar las fotos en Drive. Habrá que activar la *Google Drive API* y usar el permiso `drive.file`, que solo da acceso a los archivos que crea la app y no al resto del Drive.
 
 ---
+
+### 9. Activar el asistente de la web (gratis)
+El chat de **Asistente** usa tu mismo servidor MCP, pero quien entiende las preguntas es un modelo con plan gratuito. Por defecto es Gemini de Google: no pide tarjeta.
+
+1. Entra a [aistudio.google.com](https://aistudio.google.com), pulsa **Get API key › Create API key** y cópiala.
+2. Guárdala como secreto en Supabase (no va en el código ni en la web):
+   ```bash
+   npx supabase secrets set LLM_API_KEY=TU_LLAVE
+   ```
+3. Despliega la función:
+   ```bash
+   npx supabase functions deploy asistente --no-verify-jwt
+   ```
+4. En la web, **Ajustes › Asistente** debe decir *Listo*.
+
+Para cambiar de proveedor, basta con cambiar los secretos `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY`. Sirve cualquier API compatible con OpenAI que soporte herramientas, por ejemplo Groq (`https://api.groq.com/openai/v1`) u OpenRouter (`https://openrouter.ai/api/v1`).
+
+Ten en cuenta:
+- El plan gratis de Gemini tiene límites por minuto y por día. Si se pasa, el chat pide esperar un momento.
+- En el plan gratis, Google puede usar las conversaciones para mejorar sus modelos. No escribas datos sensibles en el chat.
+- El asistente no ve fotos ni borra prendas: eso se hace en *Mi armario*.
 
 ## Herramientas del servidor MCP
 

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Armario IA · Asistente</title>
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario pagina-chat">
+  <div class="chat">
+    <section class="chat-vacio" id="vacio">
+      <div class="orbe" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+      </div>
+      <h1 id="saludo">¿En qué te ayudo?</h1>
+      <p class="sub">Pregúntame por tu ropa, el clima o qué ponerte. Consulto tu armario al instante.</p>
+      <div class="sugerencias-rapidas" id="rapidas"></div>
+    </section>
+
+    <section class="chat-mensajes" id="mensajes" aria-live="polite"></section>
+
+    <div class="chat-entrada">
+      <form class="chat-form" id="form">
+        <textarea id="entrada" rows="1" maxlength="2000" placeholder="Escribe tu pregunta…" aria-label="Tu pregunta"></textarea>
+        <button class="primario" id="btn-enviar" aria-label="Enviar">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <div class="chat-pie">
+        <span>Puede equivocarse: revisa antes de decidir.</span>
+        <button type="button" class="enlace" id="btn-nueva">Nueva conversación</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./asistente.js"></script>
+</body>
+</html>

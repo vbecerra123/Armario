@@ -2,34 +2,27 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Armario IA · Cuenta</title>
   <link rel="stylesheet" href="./estilos.css">
 </head>
 <body>
   <main>
-    <h1>Armario IA</h1>
-    <p class="sub" id="sub">Crea tu cuenta para guardar tu ropa y pedir outfits.</p>
+    <div class="marca-hero">
+      <span class="logo-marca">A</span>
+      <h1>Armario <span class="texto-degradado">IA</span></h1>
+      <p class="sub" id="sub">Tu ropa, el clima y tu día: outfits pensados para ti.</p>
+    </div>
     <div id="contenido"><p class="cargando">Cargando…</p></div>
   </main>
 
   <script type="module">
-    import { supabase, montarLogin, URL_MCP, $, mensaje, traducir } from './app.js'
+    import { supabase, montarLogin, $, mensaje, traducir } from './app.js'
 
     const contenido = $('#contenido')
 
-    async function mostrarCuenta(session) {
-      const { data: perfil } = await supabase.from('perfiles').select('apodo').eq('id', session.user.id).maybeSingle()
-      $('#sub').textContent = `Hola, ${perfil?.apodo || session.user.email}. Tu cuenta está lista.`
-      contenido.innerHTML = `
-        <a class="primario boton-enlace" href="./hoy.html">¿Qué me pongo hoy?</a>
-        <a class="secundario boton-enlace" href="./armario.html">Mi armario</a>
-        <p>Para usar tu armario desde Claude, agrega este conector personalizado en claude.ai
-           (Configuración › Conectores › Agregar conector personalizado):</p>
-        <div class="caja"><code>${URL_MCP}</code></div>
-        <p class="sub">Claude te pedirá entrar con esta misma cuenta. Después funciona también en la app de Claude del celular.</p>
-        <button type="button" class="secundario" id="salir">Cerrar sesión</button>`
-      $('#salir').addEventListener('click', async () => { await supabase.auth.signOut(); location.reload() })
+    function mostrarCuenta() {
+      location.replace('./hoy.html')
     }
 
     function mostrarNuevaContrasena() {

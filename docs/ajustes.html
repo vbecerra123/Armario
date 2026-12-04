@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Armario IA · Ajustes</title>
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <header class="barra">
+      <div>
+        <h1>Ajustes</h1>
+        <p class="sub">Tu perfil, la app y tus conexiones.</p>
+      </div>
+    </header>
+
+    <div class="ajustes">
+      <section class="tarjeta perfil-hero ancho-completo">
+        <div class="avatar" id="avatar">·</div>
+        <div>
+          <h2 id="hero-nombre">Cargando…</h2>
+          <p class="sub" id="hero-correo"></p>
+        </div>
+      </section>
+
+      <!-- Perfil -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">👤</span><h2>Perfil</h2></div>
+        <form id="form-perfil" novalidate>
+          <label>Apodo<input name="apodo" maxlength="40" placeholder="¿Cómo te llamamos?"></label>
+          <label>Ciudad <span class="ayuda">(para el clima)</span><input name="ciudad" placeholder="Ej. Bogotá"></label>
+          <label>Tu estilo <span class="ayuda">(con tus palabras: el asistente lo tiene en cuenta)</span>
+            <textarea name="estilo" maxlength="400" placeholder="Ej. Casual y cómodo entre semana, me gusta verme arreglado los viernes."></textarea>
+          </label>
+          <p class="msg" id="msg-perfil" hidden></p>
+          <button class="primario" id="btn-perfil">Guardar perfil</button>
+        </form>
+      </section>
+
+      <!-- Colores -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">🎨</span><h2>Colores</h2></div>
+        <p class="etiqueta-campo">Me encantan</p>
+        <div class="chips" id="chips-favoritos"></div>
+        <p class="etiqueta-campo">Prefiero evitarlos</p>
+        <div class="chips" id="chips-evitar"></div>
+        <p class="msg" id="msg-colores" hidden></p>
+        <button type="button" class="primario" id="btn-colores">Guardar colores</button>
+      </section>
+
+      <!-- Apariencia -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">✨</span><h2>Apariencia</h2></div>
+        <p class="etiqueta-campo">Tema</p>
+        <div class="segmentado" id="seg-tema">
+          <button type="button" data-valor="sistema">Automático</button>
+          <button type="button" data-valor="claro">Claro</button>
+          <button type="button" data-valor="oscuro">Oscuro</button>
+        </div>
+        <p class="etiqueta-campo">Color de la app</p>
+        <div class="acentos" id="acentos"></div>
+        <p class="sub ayuda">Se guarda en este dispositivo.</p>
+      </section>
+
+      <!-- Asistente -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">🤖</span><h2>Asistente</h2></div>
+        <div class="dato"><span>Estado</span><span id="estado-asistente" class="estado-pill apagado">Comprobando…</span></div>
+        <p class="etiqueta-campo">Respuestas</p>
+        <div class="segmentado" id="seg-detalle">
+          <button type="button" data-valor="breve">Cortas</button>
+          <button type="button" data-valor="detallada">Detalladas</button>
+        </div>
+        <a class="secundario boton-enlace" href="./asistente.html">Abrir el asistente</a>
+      </section>
+
+      <!-- Claude -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">🔌</span><h2>Conectar con Claude</h2></div>
+        <p class="sub">Usa tu armario también desde claude.ai, en el computador o el celular.</p>
+        <div class="caja"><code id="url-mcp"></code></div>
+        <button type="button" class="secundario" id="btn-copiar-mcp">Copiar URL del conector</button>
+        <ol class="pasos">
+          <li>En claude.ai: Configuración › Conectores › Agregar conector personalizado.</li>
+          <li>Nombre: <b>Armario</b>. Pega la URL y pulsa Conectar.</li>
+          <li>Entra con esta misma cuenta y pulsa Permitir.</li>
+        </ol>
+      </section>
+
+      <!-- Cuenta -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">🔒</span><h2>Cuenta y seguridad</h2></div>
+        <div class="dato"><span>Correo</span><span id="dato-correo"></span></div>
+        <div class="dato"><span>Entraste con</span><span id="dato-proveedor"></span></div>
+        <div class="dato"><span>Miembro desde</span><span id="dato-desde"></span></div>
+        <form id="form-clave" novalidate>
+          <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres"></label>
+          <p class="msg" id="msg-clave" hidden></p>
+          <button class="secundario">Cambiar contraseña</button>
+        </form>
+        <div class="fila"><button type="button" class="boton-peligro" id="btn-salir">Cerrar sesión</button></div>
+      </section>
+
+      <!-- Datos -->
+      <section class="tarjeta">
+        <div class="tarjeta-cab"><span class="ico">📦</span><h2>Tus datos</h2></div>
+        <div class="dato"><span>Prendas</span><span id="dato-prendas">–</span></div>
+        <div class="dato"><span>Outfits usados</span><span id="dato-usos">–</span></div>
+        <div class="dato"><span>Favoritas</span><span id="dato-favoritas">–</span></div>
+        <button type="button" class="secundario" id="btn-exportar">Descargar mis datos (JSON)</button>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="./ajustes.js"></script>
+</body>
+</html>

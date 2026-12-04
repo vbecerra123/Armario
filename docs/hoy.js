@@ -1,4 +1,6 @@
-import { supabase, $, mensaje, traducir } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav } from './app.js'
+
+montarNav('hoy')
 import { generarCombinaciones } from './lib/motor.js'
 import { pronostico, geocodificar } from './lib/clima.js'
 
@@ -152,6 +154,7 @@ async function sugerir() {
     pintarSugerencias()
     $('#bloque-claude').hidden = false
     $('#btn-claude').href = `https://claude.ai/new?q=${encodeURIComponent(mensajeClaude())}`
+    $('#btn-asistente').href = `./asistente.html?q=${encodeURIComponent(mensajeClaude().replace('Usa mi conector Armario. ', ''))}`
   } catch (e) {
     mensaje($('#msg-dia'), traducir(e.message))
   } finally {

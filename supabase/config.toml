@@ -6,3 +6,7 @@ project_id = "armario-ia"
 # El servidor verifica el token él mismo; si el gateway lo exigiera, bloquearía el descubrimiento OAuth.
 verify_jwt = false
 import_map = "./functions/mcp/deno.json"
+
+[functions.asistente]
+# La función valida la sesión contra el MCP antes de usar el modelo, y maneja CORS ella misma.
+verify_jwt = false

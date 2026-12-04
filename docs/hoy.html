@@ -8,11 +8,6 @@
 </head>
 <body class="pagina-armario">
   <main class="ancho">
-    <nav class="menu" aria-label="Secciones">
-      <a href="./hoy.html" aria-current="page">Hoy</a>
-      <a href="./armario.html">Mi armario</a>
-      <a href="./index.html">Cuenta</a>
-    </nav>
 
     <header class="barra">
       <div>
@@ -40,10 +35,11 @@
 
     <section class="tarjeta" id="bloque-claude" hidden>
       <h2>¿Quieres afinarlo conversando?</h2>
-      <p class="sub">Abre Claude con tu día ya escrito. Usará tu conector <em>Armario</em> para ver tu ropa y tus fotos.</p>
+      <p class="sub">Pregúntale al asistente con tu día ya escrito, aquí mismo. O ábrelo en Claude con tu conector <em>Armario</em>.</p>
+      <a class="primario boton-enlace" id="btn-asistente">✨ Preguntarle al asistente</a>
       <div class="fila">
         <button type="button" class="secundario" id="btn-copiar">Copiar mensaje</button>
-        <a class="primario boton-enlace" id="btn-claude" target="_blank" rel="noopener">Abrir en Claude</a>
+        <a class="secundario boton-enlace" id="btn-claude" target="_blank" rel="noopener">Abrir en Claude</a>
       </div>
       <p class="msg ok" id="msg-copiar" hidden></p>
     </section>

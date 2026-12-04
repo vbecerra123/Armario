@@ -6,6 +6,68 @@ export const URL_MCP = `${SUPABASE_URL}/functions/v1/mcp`
 
 export const $ = (sel, raiz = document) => raiz.querySelector(sel)
 
+// ------------------------------------------------------------------ preferencias de la web (en este navegador)
+const PREFS = 'armario.prefs'
+export const PREFS_INICIALES = { tema: 'sistema', acento: 'aurora', detalle: 'breve' }
+export function leerPrefs() {
+  try { return { ...PREFS_INICIALES, ...JSON.parse(localStorage.getItem(PREFS) || '{}') } } catch { return { ...PREFS_INICIALES } }
+}
+export function guardarPrefs(cambios) {
+  const p = { ...leerPrefs(), ...cambios }
+  localStorage.setItem(PREFS, JSON.stringify(p))
+  aplicarPrefs(p)
+  return p
+}
+export function aplicarPrefs(p = leerPrefs()) {
+  document.documentElement.dataset.tema = p.tema
+  document.documentElement.dataset.acento = p.acento
+}
+aplicarPrefs()
+
+// ------------------------------------------------------------------ colores de ropa (paleta común)
+export const COLORES = {
+  negro: '#1d1d1d', blanco: '#ffffff', gris: '#9a9a9a', beige: '#d9c7a7', crema: '#f2e8d0', hueso: '#ece4d4',
+  camel: '#b8864f', 'café': '#6b4426', kaki: '#a39a6b', 'azul marino': '#1f2d52', azul: '#2f6fd1', denim: '#4a6a93',
+  celeste: '#9cc8ec', verde: '#2f8a4b', 'verde oliva': '#6b6b2f', rojo: '#c62828', vinotinto: '#6d1a2a',
+  rosado: '#f2a7bf', lila: '#c3a6e0', morado: '#6a3d9a', amarillo: '#f3d33b', mostaza: '#c9a227',
+  naranja: '#ef7d22', terracota: '#c0603d', dorado: '#c9a64b', plateado: '#c4c7cc',
+}
+
+// ------------------------------------------------------------------ navegación de la app
+const ICONOS = {
+  hoy: '<path d="M12 3v2M12 19v2M5.6 5.6 7 7M17 17l1.4 1.4M3 12h2M19 12h2M5.6 18.4 7 17M17 7l1.4-1.4"/><circle cx="12" cy="12" r="4"/>',
+  armario: '<path d="M12 4a2 2 0 0 1 2 2c0 1-1 1.5-2 2.2V9l8.5 6.3a1.5 1.5 0 0 1-.9 2.7H4.4a1.5 1.5 0 0 1-.9-2.7L12 9"/>',
+  asistente: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+}
+const SECCIONES = [['hoy', 'Hoy', './hoy.html'], ['armario', 'Armario', './armario.html'], ['asistente', 'Asistente', './asistente.html'], ['ajustes', 'Ajustes', './ajustes.html']]
+
+export const icono = (nombre) =>
+  `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`
+
+/** Pinta la cabecera con el logo y la barra de secciones (abajo en el celular, arriba en el computador). */
+export function montarNav(actual) {
+  const cab = document.createElement('header')
+  cab.className = 'app-cabecera'
+  cab.innerHTML = `
+    <a class="logo" href="./hoy.html"><span class="logo-marca">A</span><span>Armario <b>IA</b></span></a>
+    <nav class="nav-app" aria-label="Secciones">
+      ${SECCIONES.map(([id, nombre, url]) => `<a href="${url}" ${id === actual ? 'aria-current="page"' : ''}>${icono(id)}<span>${nombre}</span></a>`).join('')}
+    </nav>`
+  document.body.prepend(cab)
+}
+
+/** Aviso flotante breve. */
+export function aviso(texto, tipo = 'ok') {
+  let t = document.querySelector('.aviso')
+  if (!t) { t = document.createElement('div'); t.className = 'aviso'; t.setAttribute('role', 'status'); document.body.append(t) }
+  t.textContent = texto
+  t.dataset.tipo = tipo
+  t.classList.add('visible')
+  clearTimeout(t._t)
+  t._t = setTimeout(() => t.classList.remove('visible'), 2600)
+}
+
 export function mensaje(el, texto, tipo = 'error') {
   el.textContent = texto
   el.className = `msg ${tipo}`
