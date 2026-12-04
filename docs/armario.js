@@ -1,5 +1,5 @@
 import { supabase, $, mensaje, traducir, COLORES, montarNav } from './app.js'
-import { mejorarFoto, modeloDescargado } from './lib/mejorar-foto.js'
+import { mejorarFoto, modeloDescargado, cancelarMejora } from './lib/mejorar-foto.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 montarNav('armario')
@@ -166,7 +166,15 @@ function prepararFormulario() {
   form.formalidad.addEventListener('input', textos); form.calidez.addEventListener('input', textos)
   form.addEventListener('input', () => mensaje(msgForm, ''))
 
-  for (const input of [$('#in-camara'), $('#in-galeria')]) input.addEventListener('change', () => elegirFoto(input))
+  for (const input of [$('#in-camara'), $('#in-galeria')]) {
+    // antes de abrir la cámara, soltar el modelo: si la pestaña ocupa mucha memoria, Android la cierra y la página vuelve al inicio
+    input.addEventListener('click', () => {
+      if (!procesando) return
+      cancelarMejora(); procesando = 0
+      $('#estado-foto').textContent = ''
+    })
+    input.addEventListener('change', () => elegirFoto(input))
+  }
   $('#btn-mejorar').addEventListener('click', () => procesarFoto())
   $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
   $('#op-original').addEventListener('click', () => elegirVersion('original'))
@@ -184,7 +192,7 @@ function prepararFormulario() {
   })
   $('#btn-agregar').addEventListener('click', () => abrir(null))
   $('#btn-cancelar').addEventListener('click', () => dlg.close())
-  dlg.addEventListener('close', () => { procesando = 0; analisis++; limpiarVista() })
+  dlg.addEventListener('close', () => { cancelarMejora(); procesando = 0; analisis++; limpiarVista() })
   $('#btn-eliminar').addEventListener('click', eliminar)
   form.addEventListener('submit', guardar)
 }
@@ -215,6 +223,7 @@ function abrir(p) {
   editando = p; analisis++
   reiniciarFoto()
   $('#estado-ia').textContent = ''
+  $('#btn-rellenar').disabled = false; $('#btn-mejorar').disabled = false; $('#btn-guardar').disabled = false
   form.reset(); mensaje(msgForm, '')
   $('#dlg-titulo').textContent = p ? 'Editar prenda' : 'Agregar prenda'
   form.querySelectorAll('.solo-editar').forEach((el) => (el.hidden = !p))
@@ -243,6 +252,7 @@ function guardarPrefsFoto(cambios) {
 }
 
 function reiniciarFoto() {
+  cancelarMejora()
   fotoNueva = null; fotoOriginal = null; fotoMejorada = null; origenGuardado = false; usar = 'mejorada'; procesando = 0
   $('#estado-foto').textContent = ''
 }
@@ -337,12 +347,13 @@ async function procesarFoto() {
     mostrarFoto()
     estado.textContent = r.aviso ?? `Listo (${(r.ms / 1000).toFixed(1)} s). Elige cuál guardar.`
   } catch (err) {
-    if (procesando !== turno) return
+    if (procesando !== turno || err?.name === 'AbortError') return
     console.error(err)
     estado.textContent = 'No pude mejorar la foto. Puedes guardar la original.'
   } finally {
+    // si ya empezó otra mejora (otra foto), esa maneja los botones
     if (procesando === turno) procesando = 0
-    botonMejorar.disabled = false; botonGuardar.disabled = false
+    if (!procesando) { botonMejorar.disabled = false; botonGuardar.disabled = false }
   }
 }
 

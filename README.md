@@ -137,7 +137,7 @@ Ten en cuenta:
 | Normal | [studioludens/birefnet-lite-512](https://huggingface.co/studioludens/birefnet-lite-512) (fp16). Con WebGPU si hay; si no, en el procesador (más lento) | MIT | ~98 MB |
 | Liviano | [BritishWerewolf/U-2-Netp](https://huggingface.co/BritishWerewolf/U-2-Netp) | Apache-2.0 | ~4,6 MB |
 
-Además del modelo, el motor [ONNX Runtime Web](https://onnxruntime.ai) 1.31.1 (MIT) baja un archivo WebAssembly desde jsDelivr. Todo queda en la caché del navegador. U-2-Netp recorta mal las prendas claras sobre fondos claros; por eso el modo normal usa BiRefNet aunque no haya WebGPU. No usar `briaai/RMBG-1.4` ni `RMBG-2.0` (no permiten uso comercial) ni `ISNet-ONNX` (AGPL).
+Además del modelo, el motor [ONNX Runtime Web](https://onnxruntime.ai) 1.31.1 (MIT) baja un archivo WebAssembly desde jsDelivr. Todo queda en la caché del navegador. El modelo corre en un worker (`docs/lib/fondo-worker.js`) que se cierra después de cada foto: así la página no se congela y se devuelve la memoria (si no, Android cierra la pestaña al abrir la cámara y la página vuelve al inicio). U-2-Netp recorta mal las prendas claras sobre fondos claros; por eso el modo normal usa BiRefNet aunque no haya WebGPU. No usar `briaai/RMBG-1.4` ni `RMBG-2.0` (no permiten uso comercial) ni `ISNet-ONNX` (AGPL).
 
 **Celular:** por ahora solo hace el ajuste automático de luz y color con Skia (`@shopify/react-native-skia`), con el botón **↺ Usar original**. Skia tiene código nativo: hay que generar una build nueva con EAS; Expo Go no sirve.
 

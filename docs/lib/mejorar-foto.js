@@ -4,12 +4,12 @@
 // Modelos (se descargan una sola vez y quedan guardados en el navegador):
 //   calidad  studioludens/birefnet-lite-512 (MIT, fp16, ~98 MB). WebGPU si hay; si no, en el procesador (más lento).
 //   liviano  BritishWerewolf/U-2-Netp (Apache-2.0, ~4,6 MB). Rápido, pero falla con prendas claras sobre fondo claro.
-// Motor: ONNX Runtime Web desde jsDelivr. Se lee el nombre de la entrada y de la salida del propio modelo,
+// Motor: ONNX Runtime Web desde jsDelivr, dentro de un worker (fondo-worker.js) que se cierra después de cada foto
+// para devolver la memoria. Se lee el nombre de la entrada y de la salida del propio modelo,
 // porque no coinciden con la documentación (U-2-Netp: "input.1" → "1959"; BiRefNet: "input_image" → "output_image").
 import { prepararEntrada, salidaAMascara, refinarMascara, cobertura, caja } from './mascara.js'
 import { calcularMatriz } from './ajuste-foto.js'
 
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
 const MODELOS = {
   calidad: { nombre: 'birefnet', lado: 512, url: 'https://huggingface.co/studioludens/birefnet-lite-512/resolve/main/onnx/model_fp16.onnx' },
   liviano: { nombre: 'u2netp', lado: 320, url: 'https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx' },
@@ -19,9 +19,7 @@ const LADO_MAX = 1280
 const FINAL = { ancho: 1080, alto: 1440, fondo: '#F4F1EC', ocupa: 0.84 }
 const CONTRASTE = 1.05
 
-let webgpu // Promise<boolean>
-const motores = new Map() // archivo de ORT → Promise<ort>
-const sesiones = new Map() // modelo+proveedor → Promise<InferenceSession>
+let trabajo = null // { worker, cancelar } del modelo que está corriendo
 
 /**
  * @param {Blob} blob foto original
@@ -40,6 +38,7 @@ export async function mejorarFoto(blob, { modo = 'auto', onProgreso = () => {} }
     if (cubre >= 0.05 && cubre <= 0.95) { mascara = r.mascara; metodo = r.metodo }
     else aviso = 'No distinguí bien la prenda del fondo; solo mejoré la luz y el color.'
   } catch (e) {
+    if (e?.name === 'AbortError') throw e
     console.warn('No se pudo quitar el fondo', e)
     aviso = 'No pude quitar el fondo en este dispositivo; solo mejoré la luz y el color.'
   }
@@ -78,12 +77,9 @@ export async function mejorarFoto(blob, { modo = 'auto', onProgreso = () => {} }
   return { mejorada, recorte: recorteWebp, metodo, ms: Math.round(performance.now() - inicio), aviso }
 }
 
-/** ¿Este navegador puede usar WebGPU? (se pregunta una vez) */
-export function tieneWebGPU() {
-  webgpu ??= (async () => {
-    try { return !!(navigator.gpu && (await navigator.gpu.requestAdapter())) } catch { return false }
-  })()
-  return webgpu
+/** Detiene la mejora en curso y libera la memoria del modelo (antes de abrir la cámara, al cerrar el formulario). */
+export function cancelarMejora() {
+  trabajo?.cancelar()
 }
 
 /** ¿El modelo ya está descargado? Para avisar "mejor con WiFi la primera vez". */
@@ -96,19 +92,13 @@ export async function modeloDescargado(modo = 'auto') {
 // ------------------------------------------------------------------ máscara
 async function calcularMascara(fuente, tipo, onProgreso) {
   const modelo = MODELOS[tipo]
-  const gpu = tipo === 'calidad' && (await tieneWebGPU())
-  const sesion = await abrirSesion(modelo, gpu, onProgreso)
-  onProgreso({ etapa: 'fondo' })
-
   const { lado } = modelo
   const peq = lienzo(lado, lado)
   const pctx = peq.getContext('2d', { willReadFrequently: true })
   pctx.drawImage(fuente, 0, 0, lado, lado)
-  const ort = sesion.ort // el tensor debe ser del mismo motor que la sesión
-  const entrada = new ort.Tensor('float32', prepararEntrada(pctx.getImageData(0, 0, lado, lado).data, lado), [1, 3, lado, lado])
-  const salida = await sesion.sesion.run({ [sesion.sesion.inputNames[0]]: entrada })
-  const datos = salida[sesion.sesion.outputNames[0]]
-  const pequena = salidaAMascara(datos.data instanceof Float32Array || datos.data instanceof Uint8Array ? datos.data : Float32Array.from(datos.data))
+  const entrada = prepararEntrada(pctx.getImageData(0, 0, lado, lado).data, lado)
+  const { salida, proveedor } = await inferir({ url: modelo.url, lado, gpu: tipo === 'calidad', cache: CACHE, entrada }, onProgreso)
+  const pequena = salidaAMascara(salida)
 
   // de lado×lado al tamaño de la foto (bilineal)
   const gris = pctx.createImageData(lado, lado)
@@ -126,69 +116,30 @@ async function calcularMascara(fuente, tipo, onProgreso) {
   const mascara = new Uint8ClampedArray(w * h)
   for (let i = 0; i < mascara.length; i++) mascara[i] = rgba[i * 4]
   refinarMascara(mascara, w, h)
-  return { mascara, metodo: `${modelo.nombre}-${sesion.proveedor}` }
+  return { mascara, metodo: `${modelo.nombre}-${proveedor}` }
 }
 
-async function motor(gpu) {
-  const archivo = gpu ? 'ort.webgpu.min.mjs' : 'ort.wasm.min.mjs'
-  if (!motores.has(archivo)) {
-    motores.set(archivo, import(ORT + archivo).then((m) => {
-      const ort = m.default ?? m
-      ort.env.wasm.wasmPaths = ORT
-      // varios hilos solo si la página está aislada (GitHub Pages no lo está)
-      ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1
-      return ort
-    }))
-  }
-  return motores.get(archivo)
-}
-
-async function abrirSesion(modelo, gpu, onProgreso) {
-  const clave = `${modelo.nombre}-${gpu ? 'webgpu' : 'wasm'}`
-  if (!sesiones.has(clave)) {
-    const promesa = (async () => {
-      const [ort, bytes] = await Promise.all([motor(gpu), descargar(modelo.url, onProgreso)])
-      if (gpu) {
-        try {
-          return { ort, sesion: await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] }), proveedor: 'webgpu' }
-        } catch (e) {
-          console.warn('WebGPU falló, uso el procesador', e)
-        }
-      }
-      const cpu = gpu ? await motor(false) : ort
-      return { ort: cpu, sesion: await cpu.InferenceSession.create(bytes, { executionProviders: ['wasm'] }), proveedor: 'wasm' }
-    })()
-    sesiones.set(clave, promesa)
-    promesa.catch(() => sesiones.delete(clave)) // permitir reintentar
-  }
-  return sesiones.get(clave)
-}
-
-/** Descarga el modelo con avance; queda guardado (Cache Storage) para no volver a bajarlo. */
-async function descargar(url, onProgreso) {
-  const cache = 'caches' in window ? await caches.open(CACHE).catch(() => null) : null
-  const guardada = await cache?.match(url)
-  if (guardada) return new Uint8Array(await guardada.arrayBuffer())
-
-  onProgreso({ etapa: 'descarga', porcentaje: 0 })
-  const r = await fetch(url)
-  if (!r.ok || !r.body) throw new Error(`No se pudo descargar el modelo (${r.status})`)
-  const total = Number(r.headers.get('content-length')) || 0
-  const partes = []
-  let recibido = 0, ultimo = -1
-  const lector = r.body.getReader()
-  while (true) {
-    const { value, done } = await lector.read()
-    if (done) break
-    partes.push(value); recibido += value.length
-    const porcentaje = total ? Math.floor((recibido / total) * 100) : 0
-    if (porcentaje !== ultimo) { ultimo = porcentaje; onProgreso({ etapa: 'descarga', porcentaje }) }
-  }
-  const bytes = new Uint8Array(recibido)
-  let pos = 0
-  for (const p of partes) { bytes.set(p, pos); pos += p.length }
-  await cache?.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })).catch(() => {})
-  return bytes
+/** Corre el modelo en un worker nuevo y lo cierra al terminar (o al cancelar). */
+function inferir(mensaje, onProgreso) {
+  trabajo?.cancelar()
+  return new Promise((ok, falla) => {
+    const worker = new Worker(new URL('./fondo-worker.js', import.meta.url), { type: 'module' })
+    const yo = {
+      worker,
+      cancelar() { terminar(); falla(new DOMException('Mejora cancelada', 'AbortError')) },
+    }
+    const terminar = () => { worker.terminate(); if (trabajo === yo) trabajo = null }
+    trabajo = yo
+    worker.onmessage = ({ data }) => {
+      if (data.tipo === 'progreso') return onProgreso({ etapa: 'descarga', porcentaje: data.porcentaje })
+      if (data.tipo === 'fondo') return onProgreso({ etapa: 'fondo' })
+      terminar()
+      if (data.tipo === 'listo') ok(data)
+      else falla(new Error(data.mensaje))
+    }
+    worker.onerror = (e) => { e.preventDefault?.(); terminar(); falla(new Error(e.message || 'El worker del modelo falló')) }
+    worker.postMessage(mensaje, [mensaje.entrada.buffer])
+  })
 }
 
 // ------------------------------------------------------------------ imagen
