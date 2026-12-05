@@ -9,6 +9,7 @@
 //   NVIDIA_VLM_MODEL_RESPALDO  opcional; ids separados por coma que se prueban en orden si el principal falla
 //                      ("off" = ninguno). NVIDIA retira modelos sin avisar ("Function ... Not found for account").
 //   NVIDIA_BASE_URL    opcional; por defecto https://integrate.api.nvidia.com/v1
+//   ANALISIS_POR_DIA   tope por persona en 24 h (por defecto 40), para que nadie gaste el cupo de todos
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -20,6 +21,7 @@ const MODELO = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL'))
 const RESPALDO_ENV = Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')?.trim() || 'nvidia/nemotron-3.5-super-vl-120b-a12b,google/gemma-3-4b-it'
 const RESPALDOS = RESPALDO_ENV === 'off' ? [] : RESPALDO_ENV.split(',').map((v) => limpiarId(v)).filter((v): v is string => !!v)
 const BASE = (Deno.env.get('NVIDIA_BASE_URL') ?? 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
+const POR_DIA = Number(Deno.env.get('ANALISIS_POR_DIA') ?? 40)
 const MAX_BASE64 = 2_000_000 // ≈1,5 MB de imagen
 // Tiempos: la web espera 130 s y la función tiene ~150 s en total; entre todos los intentos no pasar de PRESUPUESTO.
 const ESPERA_MODELO = 45_000
@@ -119,6 +121,21 @@ function validar(j: Json, categorias: Item[], ocasiones: Item[]) {
   }
 }
 
+/** Reserva un uso de IA (tope diario por persona, atómico en la base). -1 = ya llegó al tope. */
+async function reservarUso(cab: Record<string, string>, tipo: string, limite: number): Promise<number> {
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/reservar_uso_ia`, {
+    method: 'POST',
+    headers: { ...cab, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_tipo: tipo, p_limite: limite }),
+  })
+  if (r.status === 401 || r.status === 403) { await r.body?.cancel(); throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.') }
+  if (!r.ok) {
+    console.log('reservar_uso_ia', r.status, (await r.text()).slice(0, 200))
+    throw new ErrorHttp(500, 'sin_tabla', 'Falta preparar la base de datos (migración limites_y_seguridad).')
+  }
+  return Number(await r.json())
+}
+
 async function preguntar(modelo: string, espera: number, imagen: string, texto: string): Promise<string> {
   const inicio = Date.now()
   let r: Response
@@ -187,6 +204,9 @@ Deno.serve(async (req) => {
     await usuario.body?.cancel()
     if (!usuario.ok) throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.')
     const cab = { apikey, Authorization: `Bearer ${token}` }
+    if (await reservarUso(cab, 'analizar', POR_DIA) < 0) {
+      throw new ErrorHttp(429, 'tope_diario', `Ya usaste "Llenar datos con IA" ${POR_DIA} veces en las últimas 24 horas. Mañana puedes seguir.`)
+    }
     const [categorias, ocasiones] = await Promise.all([
       leer<Item[]>('categorias?select=id,nombre&order=orden', cab),
       leer<Item[]>('ocasiones?select=id,nombre&order=orden', cab),

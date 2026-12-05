@@ -18,3 +18,7 @@ verify_jwt = false
 [functions.planchar-prenda]
 # Valida la sesión ella misma y maneja CORS. Devuelve la foto editada, no guarda nada en Storage.
 verify_jwt = false
+
+[functions.eliminar-cuenta]
+# Valida la sesión ella misma (con el token de la persona) y maneja CORS. Borra solo la cuenta de quien llama.
+verify_jwt = false

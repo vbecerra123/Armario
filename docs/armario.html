@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Armario IA · Mi armario</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,6 +31,7 @@
 
   <dialog id="dlg" aria-labelledby="dlg-titulo">
     <form id="form" method="dialog" novalidate>
+      <button type="button" class="cerrar-dlg" aria-label="Cerrar">×</button>
       <h2 id="dlg-titulo">Agregar prenda</h2>
 
       <div class="foto-campo">

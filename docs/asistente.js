@@ -54,7 +54,12 @@ async function iniciar(usuario) {
 
   // Viene desde "Hoy" con la pregunta ya escrita
   const q = new URLSearchParams(location.search).get('q')
-  if (q) { history.replaceState(null, '', location.pathname); enviar(q) }
+  // Solo deja la pregunta escrita: la persona la revisa y la envía. Enviarla sola permitiría que un enlace
+  // ajeno le diera órdenes al asistente (archivar prendas, cambiar el perfil…) sin que la persona lo note.
+  if (q) {
+    history.replaceState(null, '', location.pathname)
+    entrada.value = q.slice(0, 2000); ajustarAltura(); entrada.focus()
+  }
 }
 
 async function enviar(texto) {

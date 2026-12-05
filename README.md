@@ -172,7 +172,7 @@ npx supabase db push --remote
 npx supabase functions deploy planchar-prenda --use-api
 ```
 
-- `PLANCHADOS_POR_DIA` (opcional, por defecto 10): tope por persona en 24 h, para que nadie gaste el cupo de todos. Se cuenta en la tabla `planchados_foto`.
+- `PLANCHADOS_POR_DIA` (opcional, por defecto 10): tope por persona en 24 h, para que nadie gaste el cupo de todos. Se cuenta en la tabla `usos_ia` y cuenta cada intento, aunque la IA falle.
 - Gemini (de pago) queda apagado. Para usarlo como respaldo: `PLANCHAR_CON=cloudflare,gemini`. Usa `GEMINI_API_KEY` o `LLM_API_KEY`, necesita facturación activa, y sus modelos se eligen con `IMG_MODEL` (por defecto `gemini-3.1-flash-image-preview,gemini-2.5-flash-image`).
 - Licencia: revisa los [términos de Black Forest Labs](https://bfl.ai/legal/terms-of-service) antes de un uso comercial.
 
@@ -211,6 +211,34 @@ erDiagram
   OUTFITS ||--o{ USOS : se_usa
   DIAS |o--o{ USOS : ocurre_en
 ```
+
+## Seguridad y límites
+
+- **Datos:** todas las tablas tienen RLS: cada persona solo ve y cambia lo suyo. Las fotos van en un bucket privado, en la carpeta de cada persona, y se ven con enlaces que vencen en 1 hora.
+- **Topes por persona en 24 h**, para que una sola cuenta no gaste el cupo gratis de todos. Se cuentan en `usos_ia` con la función `reservar_uso_ia`, que es atómica: varias peticiones al mismo tiempo no se saltan el tope.
+
+  | Uso | Secreto | Por defecto |
+  |---|---|---|
+  | Mensajes al asistente | `ASISTENTE_POR_DIA` | 60 |
+  | Llenar datos con IA | `ANALISIS_POR_DIA` | 40 |
+  | Planchar con IA | `PLANCHADOS_POR_DIA` | 10 |
+
+- **Máximos por persona:** 500 prendas y 600 fotos en Storage.
+- **Eliminar cuenta:** en Ajustes (web y app), la función `eliminar-cuenta` borra las fotos, todos los datos y el usuario. Es el derecho de supresión de la Ley 1581 de 2012.
+- **Librería de Supabase en la web:** `docs/lib/supabase-js.js` es una copia fija de `@supabase/supabase-js` 2.120.0. No se baja de un CDN, para que una versión nueva o comprometida no llegue sola al navegador. Para actualizarla, sube primero la versión en `movil/package.json` y luego, desde `movil/`:
+
+  ```powershell
+  "export { createClient } from '@supabase/supabase-js'" | Out-File -Encoding utf8 .entrada.js
+  npx -y esbuild@0.25.10 .entrada.js --bundle --format=esm --platform=browser --target=es2020 --minify --legal-comments=eof --outfile=../docs/lib/supabase-js.js
+  Remove-Item .entrada.js
+  ```
+
+- **Servidor MCP:** sus dependencias tienen versión exacta en `supabase/functions/mcp/deno.json`. Súbelas a mano y prueba antes de desplegar.
+- **Asistente:** un enlace `asistente.html?q=…` solo deja escrita la pregunta; la persona la revisa y la envía.
+- **En el panel de Supabase (no está en el código):**
+  - Mientras sean testers, desactiva **Allow new users to sign up**, o activa CAPTCHA (*Authentication › Attack Protection*).
+  - En *Authentication › Providers › Email*, activa **Secure password change** y pon la contraseña mínima en 8.
+  - Quita `armarioia://**` de *Redirect URLs*: la app no lo usa.
 
 ## Mantenerlo gratis
 - Supabase pausa los proyectos gratuitos que pasan una semana con muy poca actividad. Si se usa a diario no pasa, y si pasa, se reactiva desde el panel.

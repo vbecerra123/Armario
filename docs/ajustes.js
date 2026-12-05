@@ -25,6 +25,7 @@ async function iniciar(u) {
   $('#url-mcp').textContent = URL_MCP
   $('#btn-copiar-mcp').addEventListener('click', () => copiar(URL_MCP))
   $('#btn-exportar').addEventListener('click', exportar)
+  $('#form-eliminar').addEventListener('submit', eliminarCuenta)
 
   const { data, error } = await supabase.from('perfiles').select('*').eq('id', u.id).single()
   if (error) return mensaje($('#msg-perfil'), traducir(error.message))
@@ -195,6 +196,26 @@ async function exportar() {
   } finally {
     boton.disabled = false
   }
+}
+
+/** Borra la cuenta con la función eliminar-cuenta (fotos, datos y usuario) y cierra la sesión. */
+async function eliminarCuenta(e) {
+  e.preventDefault()
+  const f = e.target, msg = $('#msg-eliminar'), boton = $('#btn-eliminar-cuenta')
+  if (f.confirmar.value.trim() !== 'ELIMINAR') return mensaje(msg, 'Escribe ELIMINAR, en mayúsculas, para confirmar.')
+  if (!confirm('¿Seguro? Se borrará todo tu armario para siempre.')) return
+  boton.disabled = true; boton.textContent = 'Eliminando…'
+  const { error } = await supabase.functions.invoke('eliminar-cuenta', { body: { confirmar: 'ELIMINAR' } })
+  if (error) {
+    let texto = 'No se pudo eliminar la cuenta. Intenta de nuevo.'
+    try { texto = (await error.context?.json?.())?.error ?? texto } catch { /* sin cuerpo */ }
+    boton.disabled = false; boton.textContent = 'Eliminar mi cuenta para siempre'
+    return mensaje(msg, texto)
+  }
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+  localStorage.clear()
+  alert('Tu cuenta y todos tus datos fueron eliminados.')
+  location.replace('./index.html')
 }
 
 async function copiar(texto) {

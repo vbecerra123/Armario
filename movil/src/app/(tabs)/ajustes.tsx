@@ -63,6 +63,28 @@ export default function Ajustes() {
     else { set([...lista, color]); setOtra(otra.filter((c) => c !== color)) }
   }
 
+  /** Borra la cuenta, las fotos y todos los datos (función eliminar-cuenta). Pide confirmar dos veces. */
+  function eliminarCuenta() {
+    const borrar = async () => {
+      const { error } = await supabase.functions.invoke('eliminar-cuenta', { body: { confirmar: 'ELIMINAR' } })
+      if (error) {
+        const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
+        return Alert.alert('No se pudo eliminar', cuerpo?.error ?? 'Intenta de nuevo.')
+      }
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+      Alert.alert('Cuenta eliminada', 'Tu cuenta y todos tus datos fueron eliminados.')
+    }
+    Alert.alert('Eliminar mi cuenta', 'Se borrarán para siempre tu cuenta, tus prendas, fotos, outfits e historial. No se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Continuar', style: 'destructive', onPress: () => Alert.alert('¿Estás seguro?', 'Esta es la última confirmación.', [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Eliminar para siempre', style: 'destructive', onPress: borrar },
+        ]),
+      },
+    ])
+  }
+
   function salir() {
     Alert.alert('Cerrar sesión', '¿Seguro que quieres salir?', [
       { text: 'Cancelar', style: 'cancel' },
@@ -121,6 +143,7 @@ export default function Ajustes() {
         <Text style={[ui.subtitulo, { color: t.texto }]}>Cuenta</Text>
         <Texto suave style={{ marginBottom: Espacio.tres }}>{session?.user.email}</Texto>
         <Boton texto="Cerrar sesión" variante="peligro" alPresionar={salir} />
+        <Boton texto="Eliminar mi cuenta" variante="secundario" alPresionar={eliminarCuenta} style={{ marginTop: Espacio.dos }} />
       </Tarjeta>
     </Pantalla>
   )

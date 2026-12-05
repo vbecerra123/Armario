@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.vbecerra123.armarioia",
-      "permissions": [
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -43,7 +43,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Armario IA usa tus fotos para guardar imágenes de tu ropa.",
-          "cameraPermission": "Armario IA usa la cámara para tomar fotos de tu ropa."
+          "cameraPermission": "Armario IA usa la cámara para tomar fotos de tu ropa.",
+          "microphonePermission": false
         }
       ]
     ],

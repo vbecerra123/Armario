@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+import { createClient } from './lib/supabase-js.js' // versión fija, guardada en la web (no se baja de un CDN)
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
@@ -172,3 +172,9 @@ export function traducir(m = '') {
   if (/password/i.test(m) && /least/i.test(m)) return 'La contraseña es muy corta.'
   return m || 'Algo salió mal. Intenta de nuevo.'
 }
+
+// Botón × de las ventanas (dialog): cierra la ventana en la que está, igual que "Cancelar" o la tecla Esc.
+document.addEventListener('click', (e) => {
+  const boton = e.target.closest?.('.cerrar-dlg')
+  if (boton) boton.closest('dialog')?.close()
+})

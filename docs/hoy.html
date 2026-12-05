@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Armario IA · Hoy</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,6 +53,7 @@
   </main>
 
   <dialog id="dlg-motivo" aria-labelledby="motivo-titulo">
+    <button type="button" class="cerrar-dlg" aria-label="Cerrar">×</button>
     <h2 id="motivo-titulo">¿Qué no te gustó?</h2>
     <div class="chips" id="chips-motivo"></div>
     <input id="motivo-otro" name="motivo" autocomplete="off" aria-label="Otro motivo" placeholder="Otro motivo (opcional)…">

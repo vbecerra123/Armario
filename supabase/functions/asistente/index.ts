@@ -6,6 +6,7 @@
 //   LLM_BASE_URL   API compatible con OpenAI (por defecto Gemini)
 //   LLM_MODEL      modelo (por defecto gemini-flash-lite-latest: rápido y con más cupo gratis)
 //   LLM_MODEL_RESPALDO  modelo para reintentar si el principal tarda o llega a su límite (por defecto gemini-flash-latest; cada modelo tiene su propio cupo)
+//   ASISTENTE_POR_DIA  mensajes por persona en 24 h (por defecto 60), para que nadie gaste el cupo de todos
 //   LLM_REASONING  cuánto "piensa" el modelo: none | low | medium | high (por defecto low en Gemini;
 //                  "off" para no enviar el parámetro, por si el proveedor no lo acepta)
 //
@@ -25,6 +26,7 @@ const LLM_MODEL_RESPALDO = Deno.env.get('LLM_MODEL_RESPALDO') ?? (LLM_BASE.inclu
 // y borrar prendas queda solo para la web y Claude, con confirmación explícita.
 // mi_perfil tampoco: se precarga y va en las instrucciones (ahorra una vuelta del modelo).
 const OCULTAS = new Set(['ver_fotos', 'eliminar_prenda', 'mi_perfil'])
+const POR_DIA = Number(Deno.env.get('ASISTENTE_POR_DIA') ?? 60)
 const MAX_VUELTAS = 6
 const MAX_RESULTADO = 6000
 const MAX_MENSAJES = 12
@@ -317,6 +319,21 @@ async function conversar(mcp: ClienteMcp, mensajes: Json[], emitir: (e: Json) =>
   return { respuesta: 'Me enredé consultando tu armario. ¿Puedes preguntarlo de forma más concreta?', herramientas: usadas, outfits: outfits.slice(0, 4), ms }
 }
 
+/** Reserva un uso de IA (tope diario por persona, atómico en la base). -1 = ya llegó al tope. */
+async function reservarUso(cab: Record<string, string>, tipo: string, limite: number): Promise<number> {
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/reservar_uso_ia`, {
+    method: 'POST',
+    headers: { ...cab, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_tipo: tipo, p_limite: limite }),
+  })
+  if (r.status === 401 || r.status === 403) { await r.body?.cancel(); throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.') }
+  if (!r.ok) {
+    console.log('reservar_uso_ia', r.status, (await r.text()).slice(0, 200))
+    throw new ErrorHttp(500, 'sin_tabla', 'Falta preparar la base de datos (migración limites_y_seguridad).')
+  }
+  return Number(await r.json())
+}
+
 // --------------------------------------------------------------- servidor
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -334,6 +351,10 @@ Deno.serve(async (req) => {
       .slice(-MAX_MENSAJES)
       .map((m: Json) => ({ role: m.role, content: m.content.slice(0, MAX_TEXTO) }))
     if (!historial.length || historial.at(-1).role !== 'user') throw new ErrorHttp(400, 'sin_pregunta', 'Escribe una pregunta.')
+    const apikey = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+    if (await reservarUso({ apikey, Authorization: `Bearer ${token}` }, 'asistente', POR_DIA) < 0) {
+      throw new ErrorHttp(429, 'tope_diario', `Ya le escribiste ${POR_DIA} mensajes al asistente en las últimas 24 horas. Mañana puedes seguir.`)
+    }
 
     // Antes de gastar cupo del modelo: el perfil valida la sesión (401 si no es válida).
     // En paralelo, la primera vez, se cargan las herramientas y las instrucciones.
@@ -369,7 +390,7 @@ Deno.serve(async (req) => {
           console.error(e)
           emitir(e instanceof ErrorHttp
             ? { tipo: 'error', error: e.message, codigo: e.codigo }
-            : { tipo: 'error', error: 'El asistente tuvo un problema. Intenta de nuevo.', detalle: (e as Error).message })
+            : { tipo: 'error', error: 'El asistente tuvo un problema. Intenta de nuevo.' })
         } finally {
           ctrl.close()
         }
@@ -379,6 +400,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (e instanceof ErrorHttp) return responder({ error: e.message, codigo: e.codigo }, e.estado)
     console.error(e)
-    return responder({ error: 'El asistente tuvo un problema. Intenta de nuevo.', detalle: (e as Error).message }, 500)
+    return responder({ error: 'El asistente tuvo un problema. Intenta de nuevo.' }, 500)
   }
 })

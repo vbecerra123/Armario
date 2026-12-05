@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Armario IA · Ajustes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -114,6 +116,16 @@
         <div class="dato"><span>Outfits usados</span><span id="dato-usos">–</span></div>
         <div class="dato"><span>Favoritas</span><span id="dato-favoritas">–</span></div>
         <button type="button" class="secundario" id="btn-exportar">Descargar mis datos (JSON)</button>
+        <details class="zona-peligro">
+          <summary>Eliminar mi cuenta</summary>
+          <p class="ayuda">Borra para siempre tu cuenta, tus prendas, fotos, outfits e historial. No se puede deshacer.
+            Si quieres, primero descarga tus datos. Para confirmar, escribe <b>ELIMINAR</b>.</p>
+          <form id="form-eliminar" novalidate>
+            <label>Confirmación<input name="confirmar" autocomplete="off" spellcheck="false" placeholder="ELIMINAR"></label>
+            <p class="msg" id="msg-eliminar" hidden></p>
+            <button type="submit" class="boton-peligro" id="btn-eliminar-cuenta">Eliminar mi cuenta para siempre</button>
+          </form>
+        </details>
       </section>
     </div>
   </main>

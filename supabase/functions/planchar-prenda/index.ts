@@ -16,7 +16,8 @@
 //                    Los modelos de imagen suelen NO tener cupo gratis: la llave necesita facturación activa.
 //   IMG_MODEL        opcional; ids separados por coma que se prueban en orden si uno no existe o está ocupado
 //                    (por defecto gemini-3.1-flash-image-preview,gemini-2.5-flash-image)
-//   PLANCHADOS_POR_DIA  tope por persona en 24 h (por defecto 10), porque cada foto cuesta.
+//   PLANCHADOS_POR_DIA  tope por persona en 24 h (por defecto 10), para que nadie gaste el cupo de todos.
+//                    Se cuenta en usos_ia (tipo 'planchar'); cuenta cada intento, aunque la IA falle.
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -58,24 +59,19 @@ class ErrorHttp extends Error {
 const responder = (cuerpo: unknown, estado = 200) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-/** Cuántas veces planchó la persona en las últimas 24 h (RLS: solo ve las suyas). */
-async function planchadosHoy(cab: Record<string, string>): Promise<number> {
-  const desde = new Date(Date.now() - 24 * 3600_000).toISOString()
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/planchados_foto?select=id&creado=gte.${desde}&limit=1`, {
-    headers: { ...cab, Prefer: 'count=exact' },
-  })
-  await r.body?.cancel()
-  if (!r.ok) throw new ErrorHttp(500, 'sin_tabla', 'Falta preparar la base de datos para planchar fotos (migración planchados_foto).')
-  return Number(r.headers.get('content-range')?.split('/')[1] ?? 0)
-}
-
-async function registrar(cab: Record<string, string>, modelo: string) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/planchados_foto`, {
+/** Reserva un uso de IA (tope diario por persona, atómico en la base). -1 = ya llegó al tope. */
+async function reservarUso(cab: Record<string, string>, tipo: string, limite: number): Promise<number> {
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/reservar_uso_ia`, {
     method: 'POST',
-    headers: { ...cab, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify({ modelo }),
+    headers: { ...cab, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_tipo: tipo, p_limite: limite }),
   })
-  await r.body?.cancel()
+  if (r.status === 401 || r.status === 403) { await r.body?.cancel(); throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.') }
+  if (!r.ok) {
+    console.log('reservar_uso_ia', r.status, (await r.text()).slice(0, 200))
+    throw new ErrorHttp(500, 'sin_tabla', 'Falta preparar la base de datos (migración limites_y_seguridad).')
+  }
+  return Number(await r.json())
 }
 
 /** FLUX.2 [klein] 4B en Cloudflare Workers AI (gratis). `imagen` debe ser menor de 512×512. */
@@ -197,7 +193,7 @@ Deno.serve(async (req) => {
     const usuario = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: cab })
     await usuario.body?.cancel()
     if (!usuario.ok) throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.')
-    if (await planchadosHoy(cab) >= POR_DIA) {
+    if (await reservarUso(cab, 'planchar', POR_DIA) < 0) {
       throw new ErrorHttp(429, 'tope_diario', `Ya planchaste ${POR_DIA} fotos con IA en las últimas 24 horas. Mañana puedes seguir.`)
     }
 
@@ -216,7 +212,6 @@ Deno.serve(async (req) => {
       if (queda < 15_000) break
       try {
         const r = await correr(Math.min(90_000, queda))
-        await registrar(cab, modelo)
         return responder({ ...r, modelo })
       } catch (e) {
         if (!(e instanceof ErrorHttp) || !reintentables.has(e.codigo)) throw e

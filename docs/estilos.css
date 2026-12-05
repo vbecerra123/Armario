@@ -355,3 +355,15 @@ body.pagina-chat { padding-bottom: 0; }
 .dlg-foto { padding: 10px; max-width: min(520px, calc(100vw - 24px)); text-align: center; cursor: zoom-out; }
 .dlg-foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: 16px; display: block; }
 .dlg-foto p { margin: 8px 0 2px; font-weight: 700; }
+
+/* Ajustes: eliminar cuenta */
+.zona-peligro { margin-top: 16px; border-top: 1px solid var(--borde, #e5e5e5); padding-top: 12px; }
+.zona-peligro summary { cursor: pointer; color: var(--error); font-weight: 600; }
+.zona-peligro form { margin-top: 10px; display: grid; gap: 10px; }
+
+/* × para cerrar ventanas: queda fija arriba a la derecha aunque el formulario tenga scroll */
+.cerrar-dlg { position: sticky; top: 0; float: right; z-index: 2; margin: -8px -8px 0 8px; width: 40px; height: 40px;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--fondo, #f4f1ff); color: var(--suave);
+  font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.cerrar-dlg:hover { color: var(--texto); background: var(--borde); }
+.cerrar-dlg:focus-visible { outline: 2px solid var(--a1); outline-offset: 2px; }
