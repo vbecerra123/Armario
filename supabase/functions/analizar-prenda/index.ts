@@ -6,6 +6,8 @@
 // Secretos (npx supabase secrets set ...):
 //   NVIDIA_API_KEY     llave de build.nvidia.com (nivel gratis: ~40 solicitudes por minuto)
 //   NVIDIA_VLM_MODEL   id exacto de un modelo de visión con Free Endpoint (se cambia sin tocar código)
+//   NVIDIA_VLM_MODEL_RESPALDO  opcional; ids separados por coma que se prueban en orden si el principal falla
+//                      ("off" = ninguno). NVIDIA retira modelos sin avisar ("Function ... Not found for account").
 //   NVIDIA_BASE_URL    opcional; por defecto https://integrate.api.nvidia.com/v1
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
@@ -14,14 +16,14 @@ const LLAVE = Deno.env.get('NVIDIA_API_KEY')
 // Limpia lo que suele colarse al copiar el id: espacios, comillas o el `"model":` del ejemplo de código.
 const limpiarId = (v?: string) => v?.trim().replace(/^"?model"?\s*:\s*/i, '').replace(/^["'`]+|["'`,]+$/g, '').trim() || undefined
 const MODELO = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL'))
-// Si el principal tarda o falla, se reintenta una vez con este (pequeño y rápido). "off" para no usar respaldo.
-const RESPALDO_ENV = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')) ?? 'google/gemma-3-12b-it'
-const RESPALDO = RESPALDO_ENV === 'off' ? undefined : RESPALDO_ENV
+// Si el principal tarda o falla, se prueban estos en orden. "off" para no usar respaldo.
+const RESPALDO_ENV = Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')?.trim() || 'nvidia/nemotron-3.5-super-vl-120b-a12b,google/gemma-3-4b-it'
+const RESPALDOS = RESPALDO_ENV === 'off' ? [] : RESPALDO_ENV.split(',').map((v) => limpiarId(v)).filter((v): v is string => !!v)
 const BASE = (Deno.env.get('NVIDIA_BASE_URL') ?? 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
 const MAX_BASE64 = 2_000_000 // ≈1,5 MB de imagen
-// Tiempos: la web espera 130 s y la función tiene ~150 s en total.
-const ESPERA_PRINCIPAL = 45_000
-const ESPERA_RESPALDO = 50_000
+// Tiempos: la web espera 130 s y la función tiene ~150 s en total; entre todos los intentos no pasar de PRESUPUESTO.
+const ESPERA_MODELO = 45_000
+const PRESUPUESTO = 115_000
 
 // Igual que COLORES (docs/app.js) y ESTAMPADOS (movil/src/constants/colores.ts)
 const COLORES = ['negro', 'blanco', 'gris', 'beige', 'crema', 'hueso', 'camel', 'café', 'kaki', 'azul marino', 'azul', 'denim',
@@ -126,6 +128,8 @@ async function preguntar(modelo: string, espera: number, imagen: string, texto: 
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLAVE}`, Accept: 'application/json' },
       body: JSON.stringify({
         model: modelo,
+        // los Nemotron piensan antes de responder (lento); para esto no hace falta
+        ...(modelo.startsWith('nvidia/nemotron') ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         // la imagen antes del texto
         messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: imagen } }, { type: 'text', text: texto }] }],
         temperature: 0.1,
@@ -149,7 +153,7 @@ async function preguntar(modelo: string, espera: number, imagen: string, texto: 
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'La IA está ocupada, intenta en un minuto.')
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave de NVIDIA (NVIDIA_API_KEY) no es válida o venció.')
   // sin mostrar el valor del secreto: nunca se devuelve al cliente
-  if (r.status === 404) throw new ErrorHttp(500, 'modelo_invalido', 'El modelo configurado no existe en NVIDIA. Revisa el secreto NVIDIA_VLM_MODEL.')
+  if (r.status === 404) throw new ErrorHttp(503, 'modelo_invalido', 'Los modelos de IA configurados no están disponibles en NVIDIA ahora. Llena los datos a mano.')
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo analizar la foto. Llena los datos a mano.')
   const j = JSON.parse(cuerpo)
   const eleccion = j?.choices?.[0]
@@ -189,13 +193,18 @@ Deno.serve(async (req) => {
     ])
 
     const texto = instrucciones(categorias, ocasiones)
-    // 1.º el modelo principal; si tarda, está ocupado o responde algo inválido, 2.º el respaldo (o el mismo otra vez)
-    const intentos = [{ modelo: MODELO, espera: ESPERA_PRINCIPAL }, { modelo: RESPALDO ?? MODELO, espera: ESPERA_RESPALDO }]
+    // 1.º el modelo principal; si tarda, está ocupado, no existe o responde algo inválido, los respaldos en orden
+    // (sin respaldos: el mismo otra vez). Un modelo retirado responde 404 en ~40 ms, así que probar el siguiente es barato.
+    const modelos = [...new Set([MODELO, ...RESPALDOS])]
+    if (modelos.length === 1) modelos.push(MODELO)
     const reintentables = new Set(['lento', 'limite', 'error_modelo', 'sin_modelo', 'modelo_invalido'])
     let ultimo = new ErrorHttp(422, 'no_valida', 'La IA no reconoció bien la prenda. Llena los datos a mano.')
-    for (const [i, { modelo, espera }] of intentos.entries()) {
+    const inicio = Date.now()
+    for (const [i, modelo] of modelos.entries()) {
+      const queda = PRESUPUESTO - (Date.now() - inicio)
+      if (queda < 10_000) break
       try {
-        const respuesta = await preguntar(modelo, espera, imagen, i === 0 ? texto
+        const respuesta = await preguntar(modelo, Math.min(ESPERA_MODELO, queda), imagen, i === 0 ? texto
           : `${texto}\n\nIMPORTANTE: responde SOLO el JSON y usa exactamente los nombres de las listas.`)
         const sugerencia = validar(extraerJson(respuesta), categorias, ocasiones)
         if (sugerencia) return responder({ sugerencia, modelo })

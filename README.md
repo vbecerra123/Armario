@@ -152,7 +152,7 @@ Al elegir la foto de una prenda nueva, la IA sugiere tipo, colores, estampado, f
    ```
 3. Despliega: `npx supabase functions deploy analizar-prenda --no-verify-jwt`
 
-Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. Si el modelo principal tarda más de 45 s o falla, se reintenta con `NVIDIA_VLM_MODEL_RESPALDO` (opcional; por defecto `google/gemma-3-12b-it`, `off` para desactivarlo). Los ids exactos están en `https://integrate.api.nvidia.com/v1/models`. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
+Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. Hoy el principal es `nvidia/nemotron-3.5-super-vl-120b-a12b` (`mistralai/mistral-large-4-1t-a52b` pasaba siempre de 45 s). Si el principal tarda más de 45 s o falla, se prueban en orden los de `NVIDIA_VLM_MODEL_RESPALDO` (opcional, ids separados por coma; por defecto `nvidia/nemotron-3.5-super-vl-120b-a12b,google/gemma-3-4b-it`; `off` para desactivarlo), sin pasar de 115 s en total. NVIDIA retira modelos sin avisar: responden 404 "Function … Not found for account" (le pasó a `google/gemma-3-12b-it`). Los ids exactos están en `https://integrate.api.nvidia.com/v1/models`. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
 
 
 ## Herramientas del servidor MCP
