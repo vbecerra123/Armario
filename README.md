@@ -216,6 +216,75 @@ erDiagram
 
 La sección **Armar** (`docs/armar.html`) guía paso a paso: arriba (o vestido/enterizo), abajo, abrigo, zapatos y accesorios. En cada paso salen primero, marcadas con "✨ Combina", las prendas que mejor van con lo que ya elegiste, según la armonía de color y la formalidad del motor. Al final muestra la pinta completa con un análisis inmediato (colores, estampados, formalidad, clima de hoy y lluvia) y la opinión del asistente de IA, que cuenta como 1 mensaje del tope diario. Se puede guardar con **Me la pongo hoy** (queda en el historial y suma usos) o como favorita.
 
+**Mis pintas** (`docs/pintas.html`, pestaña dentro de Armar) lista las pintas armadas, favoritas o ya usadas, con filtros (Todas, Favoritas, Armadas por mí, Ya usadas). En cada una se puede marcar o quitar la ★, renombrarla, registrarla con "Me la pongo hoy" o eliminarla. Eliminar también borra su historial de uso, pero no toca las prendas.
+
+### 14. Estilo aprendido (sin IA externa)
+
+La app aprende de tus pintas (`aprenderEstilo` y `gustoPinta` en `motor.ts`, y `docs/lib/estilo.js` en la web). Cada pinta pesa así:
+
+| Señal | Peso |
+|---|---|
+| Cada vez que la usaste (hasta 3) | +1 |
+| Favorita | +1.5 |
+| Armada por ti | +0.5 |
+| Cada vez que la rechazaste como sugerencia | −1.5 |
+
+Con esos pesos acumula qué pares de colores y de prendas te gustan, y tu formalidad habitual. Se usa en tres lugares:
+
+- **Hoy**: las sugerencias suben las parecidas a lo que te gusta y muestran la razón "va con tu estilo".
+- **Armar**: las prendas se ordenan también por tu estilo, y el análisis avisa si la pinta se parece a lo que eliges o es distinta. El resumen va además a la IA.
+- **Conector MCP**: `generar_combinaciones` lo usa igual.
+
+Sin historial no cambia nada, y solo cuentan las reglas. Todo corre en el navegador o en la función, sin servicios extra.
+
+### 15. Calendario y Google Calendar (web)
+
+La sección **Calendario** (`docs/calendario.html`) muestra el mes. En cada día salen tus eventos, las pintas que planeaste y las que te pusiste. Al tocar un día:
+
+- **Armar para esto**, junto a un evento: abre Armar con la fecha y el evento. Armar usa el clima de ese día (si está dentro de los próximos 7) y la formalidad que pide el evento.
+- **Armar una pinta para este día** o **Elegir de Mis pintas** sirven aunque no tengas Google conectado.
+- La pinta queda guardada en `pintas_planeadas`. **Hoy** la muestra arriba con el botón "Me la pongo".
+
+El plan se adivina por el título del evento (`planDeEvento` en `docs/lib/calendario.js`). Por ejemplo, "Clase" da Universidad, "Entrevista" da Reunión formal y "Gym" da Deporte. Hoy también precarga el plan con los eventos del día.
+
+**Primero, la base de datos** (crea la tabla `pintas_planeadas`):
+
+```powershell
+npx supabase db push --remote
+```
+
+**Conectar Google Calendar** (opcional; sin esto el calendario funciona igual, solo con tus pintas). Se usa el mismo proyecto de Google Cloud de la sección 8:
+
+1. En **APIs y servicios › Biblioteca**, activa **Google Calendar API**.
+2. En **Pantalla de consentimiento de OAuth › Permisos (Data access)**, agrega estos dos permisos:
+   - `.../auth/calendar.events.readonly`
+   - `.../auth/calendar.calendarlist.readonly`
+
+   Los dos son de solo lectura. Mientras la app esté en *Prueba*, solo pueden conectarse los *usuarios de prueba* (hasta 100), y Google les muestra el aviso "app no verificada". Para abrirla a todo el mundo hay que pedir la verificación de Google.
+3. En **Credenciales**, abre tu ID de cliente web (o crea uno nuevo de tipo *Aplicación web*). En **Orígenes de JavaScript autorizados**, agrega `https://TU_USUARIO.github.io`, sin la ruta del repo.
+4. Copia el **ID de cliente** (termina en `.apps.googleusercontent.com`) en `docs/google-config.js`:
+
+   ```js
+   export const GOOGLE_CLIENT_ID = '1234-abcd.apps.googleusercontent.com'
+   ```
+
+   No es un secreto. El **secreto del cliente** no se usa aquí y nunca va en `docs/`.
+
+**Cada persona conecta su propia cuenta.** El ID de cliente identifica a la app y es el mismo para todos. Cada usuario toca "Conectar Google Calendar", entra con su cuenta de Google y da permiso solo sobre su calendario.
+
+- La conexión queda atada a la sesión de la app.
+- Si otra persona entra en el mismo navegador, no hereda la conexión de la anterior.
+- Al cerrar sesión se borra el token del navegador.
+- Mientras la app esté en *Prueba*, solo pueden conectarse los correos que agregues como usuarios de prueba.
+- Para abrirlo a cualquiera, en Google Cloud ve a **Público › Publicar app** y pide la verificación. Google pide una página de inicio, una política de privacidad en tu dominio y un video corto mostrando para qué usas el calendario.
+
+Cómo funciona por dentro:
+
+- Google Calendar se lee **desde el navegador** con Google Identity Services. No pasa por Supabase.
+- El permiso dura 1 hora y vive en `sessionStorage`, que se borra al cerrar la pestaña. Luego el botón "Ver mis eventos" lo renueva.
+- Los eventos **no se guardan** en la base de datos. Solo se guarda el título del evento al que asocias una pinta.
+- "Desconectar" revoca el permiso en Google.
+
 ## Seguridad y límites
 
 - **Datos:** todas las tablas tienen RLS: cada persona solo ve y cambia lo suyo. Las fotos van en un bucket privado, en la carpeta de cada persona, y se ven con enlaces que vencen en 1 hora.

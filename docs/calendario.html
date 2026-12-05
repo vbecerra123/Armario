@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Calendario</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#f6f4ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0a1a" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <header class="barra">
+      <div>
+        <h1>Calendario</h1>
+        <p class="sub">Tus planes y la pinta que tienes lista para cada día.</p>
+      </div>
+    </header>
+
+    <!-- conexión con Google Calendar (se oculta si no está configurada) -->
+    <section class="tarjeta google-cal" id="google" hidden></section>
+
+    <section class="tarjeta">
+      <div class="mes-cab">
+        <button type="button" class="secundario mes-flecha" id="mes-antes" aria-label="Mes anterior">‹</button>
+        <h2 id="mes-titulo" aria-live="polite"></h2>
+        <button type="button" class="secundario mes-flecha" id="mes-despues" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="mes" id="mes" role="grid" aria-labelledby="mes-titulo"></div>
+      <p class="ayuda leyenda"><span class="punto evento"></span> evento · <span class="punto pinta"></span> pinta planeada · <span class="punto usada"></span> pinta usada</p>
+      <p class="msg" id="msg" hidden></p>
+    </section>
+
+    <!-- el día elegido -->
+    <section class="tarjeta" id="dia" aria-live="polite"></section>
+  </main>
+  <script type="module" src="./calendario.js"></script>
+</body>
+</html>

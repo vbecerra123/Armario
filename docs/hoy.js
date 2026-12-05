@@ -2,15 +2,12 @@ import { supabase, $, mensaje, traducir, montarNav } from './app.js'
 
 montarNav('hoy')
 import { generarCombinaciones } from './lib/motor.js'
+import { cargarEstilo } from './lib/estilo.js'
 import { pronostico, geocodificar } from './lib/clima.js'
+import { PLANES, usarCuentaGoogleDe, googleConectado, tieneTokenGoogle, eventosGoogle, planDelDia, etiquetaEvento } from './lib/calendario.js'
 
 const BUCKET = 'prendas'
 const ANIMOS = ['Con energía', 'Tranqui', 'Cansado/a', 'Quiero verme elegante', 'Quiero ir cómodo/a', 'Con frío']
-// plan → ocasión del catálogo + formalidad sugerida
-const PLANES = {
-  'Universidad': ['universidad', 2], 'Oficina': ['oficina', 4], 'Reunión formal': ['reunión formal', 4],
-  'Día normal': ['diario', 2], 'Cita': ['cita', 3], 'Fiesta': ['fiesta', 4], 'Casa': ['casa', 1], 'Deporte': ['deporte', 1],
-}
 const MOTIVOS = ['Muy formal', 'Muy casual', 'Me daría calor', 'Me daría frío', 'No me gustan los colores', 'No combina', 'Ya lo usé hace poco']
 
 let usuario, perfil, armario = [], urls = {}, clima = null, dia = null
@@ -26,6 +23,7 @@ else iniciar(session.user)
 
 async function iniciar(u) {
   usuario = u
+  usarCuentaGoogleDe(u)
   $('#fecha').textContent = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' })
   const [p, d] = await Promise.all([
     supabase.from('perfiles').select('apodo, ciudad, lat, lon, colores_evitar, estilo').eq('id', u.id).single(),
@@ -45,6 +43,9 @@ async function iniciar(u) {
     $('#noche').checked = dia.sale_de_noche
     if (dia.ciudad_destino) { $('#viajo').checked = true; $('#campo-ciudad').hidden = false; $('#ciudad').value = dia.ciudad_destino }
   }
+
+  mostrarPlaneada()
+  mostrarEventos()
 
   $('#viajo').addEventListener('change', () => { $('#campo-ciudad').hidden = !$('#viajo').checked })
   $('#ciudad').addEventListener('change', () => cargarClima())
@@ -147,8 +148,10 @@ async function sugerir() {
     if (animo === 'Con frío' && temperatura !== undefined) temperatura -= 3
     const probLluvia = franjas.length ? Math.max(...franjas.map((f) => f.lluvia_prob)) : 0
 
+    const estilo = await cargarEstilo(supabase) // lo que ha aprendido de tus pintas (null si falla)
     candidatos = generarCombinaciones(armario, {
       ocasion, formalidad, temperatura, probLluvia, coloresEvitar: perfil.colores_evitar ?? [], cantidad: 9,
+      estilo: estilo ?? undefined,
     })
     mostrados = new Set()
     pintarSugerencias()
@@ -267,4 +270,66 @@ function mensajeClaude() {
 async function copiarMensaje() {
   try { await navigator.clipboard.writeText(mensajeClaude()); mensaje($('#msg-copiar'), 'Copiado. Pégalo en un chat de Claude con el conector Armario activo.', 'ok') }
   catch (_) { mensaje($('#msg-copiar'), mensajeClaude(), 'ok') }
+}
+
+// ------------------------------------------------------------------ calendario
+/** Si en el calendario dejó lista una pinta para hoy, la muestra arriba. */
+async function mostrarPlaneada() {
+  const { data, error } = await supabase.from('pintas_planeadas')
+    .select('id, momento, outfits(id, nombre, outfit_prendas(capa, prendas(id, nombre, categoria, colores, foto_path)))')
+    .eq('fecha', hoy).order('creado')
+  if (error || !data?.length) return // sin migración o sin nada planeado: no se muestra
+  const rutas = data.flatMap((x) => (x.outfits?.outfit_prendas ?? []).map((op) => op.prendas?.foto_path)).filter(Boolean)
+  const firmadas = {}
+  if (rutas.length) {
+    const { data: f } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
+    for (const x of f ?? []) if (x.signedUrl) firmadas[x.path] = x.signedUrl
+  }
+  const { data: puestas } = await supabase.from('usos').select('outfit_id').eq('fecha', hoy)
+  const caja = $('#planeada')
+  caja.replaceChildren(Object.assign(document.createElement('h2'), { textContent: data.length === 1 ? '📅 Tu pinta lista para hoy' : '📅 Tus pintas listas para hoy' }))
+  for (const x of data) {
+    const o = x.outfits
+    if (!o) continue
+    const art = document.createElement('div'); art.className = 'pinta-dia'
+    const h = document.createElement('h4'); h.textContent = x.momento || o.nombre
+    const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
+    for (const op of o.outfit_prendas ?? []) {
+      const p = op.prendas; if (!p) continue
+      const fig = document.createElement('figure')
+      if (p.foto_path && firmadas[p.foto_path]) fig.append(Object.assign(document.createElement('img'), { src: firmadas[p.foto_path], alt: p.nombre, loading: 'lazy' }))
+      else fig.append(Object.assign(document.createElement('div'), { className: 'sin-imagen-mini', textContent: p.categoria }))
+      fig.append(Object.assign(document.createElement('figcaption'), { textContent: p.nombre }))
+      fotos.append(fig)
+    }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'primario'
+    const ya = (puestas ?? []).some((u) => u.outfit_id === o.id)
+    b.textContent = ya ? '✓ Ya la registraste hoy' : 'Me la pongo'
+    b.disabled = ya
+    b.addEventListener('click', async () => {
+      b.disabled = true
+      const { error: e } = await supabase.from('usos').insert({ outfit_id: o.id, fecha: hoy, dia_id: dia?.id ?? null })
+      if (e) { b.disabled = false; return mensaje($('#msg-dia'), traducir(e.message)) }
+      b.textContent = '✓ ¡Que te vaya bien!'
+    })
+    art.append(h, fotos, b)
+    caja.append(art)
+  }
+  const a = Object.assign(document.createElement('a'), { href: `./calendario.html?dia=${hoy}`, className: 'enlace', textContent: 'Ver en el calendario →' })
+  caja.append(a)
+  caja.hidden = false
+}
+
+/** Con Google Calendar conectado (y permiso vigente en esta pestaña), muestra los eventos de hoy y sugiere el plan. */
+async function mostrarEventos() {
+  if (!googleConectado() || !tieneTokenGoogle()) return
+  try {
+    const eventos = await eventosGoogle(hoy, hoy)
+    if (!eventos.length) return
+    const p = $('#eventos-hoy')
+    p.textContent = `📅 En tu calendario: ${eventos.slice(0, 4).map(etiquetaEvento).join(' · ')}${eventos.length > 4 ? '…' : ''}`
+    p.hidden = false
+    const sugerido = planDelDia(eventos)
+    if (sugerido && !plan) { plan = sugerido; marcar('#chips-plan', plan) }
+  } catch { /* sin permiso vigente: no pasa nada, Hoy funciona igual */ }
 }

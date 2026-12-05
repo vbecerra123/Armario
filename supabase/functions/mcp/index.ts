@@ -9,7 +9,7 @@ import { withOAuthProtectedResource, withSupabase } from '@supabase/server'
 import { z } from 'zod'
 
 import { geocodificar, pronostico, type Clima } from './clima.ts'
-import { generarCombinaciones, type Prenda } from './motor.ts'
+import { aprenderEstilo, generarCombinaciones, type Estilo, type Prenda } from './motor.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -286,7 +286,8 @@ function construirServidor(supabase: Db, userId: string) {
   server.registerTool('generar_combinaciones', {
     title: 'Generar combinaciones',
     description: 'Arma outfits candidatos con puntaje (armonía de color, formalidad, estampados, clima, lluvia, ocasión, colores que evita y rotación). ' +
-      'Si pasas dia_id usa su clima automáticamente (la temperatura más fría de las franjas en que estará fuera). Tú eliges y explicas.',
+      'Si pasas dia_id usa su clima automáticamente (la temperatura más fría de las franjas en que estará fuera). ' +
+      'También pesa su estilo aprendido (pintas que armó, usó o marcó favoritas; resta las que rechazó): la razón "va con tu estilo" lo indica. Tú eliges y explicas.',
     inputSchema: z.object({
       dia_id: z.string().uuid().optional(),
       ocasion: z.string().optional(),
@@ -299,9 +300,10 @@ function construirServidor(supabase: Db, userId: string) {
     }),
     annotations: { readOnlyHint: true },
   }, async (p) => {
-    const [armario, perfil] = await Promise.all([
+    const [armario, perfil, estilo] = await Promise.all([
       supabase.from('v_prendas').select('*').then(revisar) as Promise<Prenda[]>,
       supabase.from('perfiles').select('colores_evitar').eq('id', userId).single().then(revisar),
+      cargarEstilo(),
     ])
     let { temperatura, prob_lluvia } = p
     if (p.dia_id) {
@@ -315,9 +317,24 @@ function construirServidor(supabase: Db, userId: string) {
     const candidatos = generarCombinaciones(armario, {
       ocasion: p.ocasion?.toLowerCase(), formalidad: p.formalidad, temperatura, probLluvia: prob_lluvia,
       incluirPrendaId: p.incluir_prenda_id, evitarIds: p.evitar_ids, coloresEvitar: perfil.colores_evitar, cantidad: p.cantidad,
+      estilo,
     })
     return ok({ condiciones: { temperatura, prob_lluvia, ocasion: p.ocasion, formalidad: p.formalidad }, candidatos })
   })
+
+  /** Estilo aprendido de sus pintas (mismos pesos que docs/lib/estilo.js). Si falla, solo reglas. */
+  async function cargarEstilo(): Promise<Estilo | undefined> {
+    const { data, error } = await supabase.from('outfits')
+      .select('favorito, origen, outfit_prendas(prendas(id, colores, formalidad)), usos(id), sugerencias(estado)')
+      .order('creado', { ascending: false }).limit(300)
+    if (error || !data) return undefined
+    type Fila = { favorito: boolean; origen: string; outfit_prendas: { prendas: { id: string; colores: string[]; formalidad: number } | null }[]; usos: unknown[]; sugerencias: { estado: string }[] }
+    return aprenderEstilo((data as unknown as Fila[]).map((o) => ({
+      prendas: (o.outfit_prendas ?? []).map((op) => op.prendas).filter((x): x is NonNullable<typeof x> => !!x),
+      peso: Math.min(o.usos?.length ?? 0, 3) + (o.favorito ? 1.5 : 0) + (o.origen === 'manual' ? 0.5 : 0) -
+        (o.sugerencias ?? []).filter((s) => s.estado === 'rechazada').length * 1.5,
+    })))
+  }
 
   async function crearOutfit(prendaIds: string[], nombre: string, origen: 'ia' | 'manual') {
     const prendas = revisar(await supabase.from('v_prendas').select('id, grupo').in('id', prendaIds)) as { id: string; grupo: string }[]

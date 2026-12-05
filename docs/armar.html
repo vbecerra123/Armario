@@ -22,6 +22,14 @@
       </div>
     </header>
 
+    <nav class="pestanas" aria-label="Armar">
+      <a href="./armar.html" aria-current="page">Armar una pinta</a>
+      <a href="./pintas.html">Mis pintas</a>
+    </nav>
+
+    <!-- si viene del calendario: para qué día y qué evento -->
+    <p class="para-dia" id="para-dia" hidden></p>
+
     <!-- avance: un punto por paso -->
     <ol class="pasos" id="pasos" aria-label="Pasos"></ol>
 
@@ -47,6 +55,13 @@
         <h2>Lo que dice la IA</h2>
         <div class="opinion-ia" id="opinion" aria-live="polite"></div>
       </article>
+      <div class="fila planear">
+        <label class="etiqueta-campo" for="fecha-plan">📅 Guardarla para un día</label>
+        <div class="fila-botones">
+          <input type="date" id="fecha-plan" name="fecha-plan">
+          <button type="button" class="secundario" id="btn-planear">Guardar en el calendario</button>
+        </div>
+      </div>
       <div class="fila acciones" id="acciones-final">
         <button type="button" class="primario" id="btn-poner">Me la pongo hoy</button>
         <button type="button" class="secundario" id="btn-favorita">☆ Guardar como favorita</button>

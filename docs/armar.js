@@ -4,14 +4,29 @@
 // y la opinión del asistente de IA. Se puede registrar como "me la pongo hoy" o guardar como favorita.
 import { supabase, $, mensaje, traducir, montarNav, COLORES } from './app.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
-import { armonia, abrigoNecesario, CHOQUES } from './lib/motor.js'
+import { armonia, abrigoNecesario, gustoPinta, CHOQUES } from './lib/motor.js'
+import { cargarEstilo, describirEstilo } from './lib/estilo.js'
 import { pronostico } from './lib/clima.js'
 import { markdown } from './lib/markdown.js'
+import { PLANES, esFecha, fechaLarga, sumarDias, planearPinta } from './lib/calendario.js'
 
 montarNav('armar')
 
 const BUCKET = 'prendas'
 const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+
+// Si viene del calendario: ?fecha=YYYY-MM-DD&momento=Reunión · 9:00&evento=<id de Google>&plan=Oficina
+const params = new URLSearchParams(location.search)
+const para = {
+  fecha: esFecha(params.get('fecha')) && params.get('fecha') >= hoy ? params.get('fecha') : null,
+  momento: params.get('momento')?.slice(0, 140) || null,
+  evento: params.get('evento')?.slice(0, 300) || null,
+  plan: PLANES[params.get('plan')] ? params.get('plan') : null,
+}
+const objetivo = para.plan ? PLANES[para.plan][1] : null // formalidad que pide el plan
+const diaClima = para.fecha ?? hoy
+const esHoy = diaClima === hoy
+const nombreDia = esHoy ? 'hoy' : `el ${fechaLarga(diaClima, { weekday: 'long', day: 'numeric', month: 'short' })}`
 
 // Pasos. "superior" ofrece también vestido/enterizo (grupo completo), que se salta "abajo".
 const PASOS = [
@@ -23,7 +38,7 @@ const PASOS = [
 ]
 const ETIQUETA = { superior: 'Arriba', completo: 'Vestido / enterizo', inferior: 'Abajo', abrigo: 'Abrigo', calzado: 'Zapatos', accesorio: 'Accesorio' }
 
-let usuario, perfil, armario = [], urls = {}, clima = null
+let usuario, perfil, armario = [], urls = {}, clima = null, estilo = null
 let paso = 0
 let verAlterno = false // en el paso 1: mostrar vestidos/enterizos en vez de prendas de arriba
 const eleccion = { superior: null, inferior: null, abrigo: null, calzado: null, accesorio: [] } // superior puede ser un "completo"
@@ -36,12 +51,14 @@ else iniciar(session.user)
 
 async function iniciar(u) {
   usuario = u
-  const [p, prendas] = await Promise.all([
+  const [p, prendas, e] = await Promise.all([
     supabase.from('perfiles').select('apodo, ciudad, lat, lon, colores_evitar').eq('id', u.id).single(),
     supabase.from('v_prendas')
       .select('id, nombre, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, favorita, estado, veces_usada, foto_path, ocasiones')
       .eq('estado', 'disponible').order('nombre'),
+    cargarEstilo(supabase), // lo aprendido de tus pintas; null si falla
   ])
+  estilo = e
   if (p.error || prendas.error) return mensaje(pasoCaja(), traducir((p.error ?? prendas.error).message))
   perfil = p.data; armario = prendas.data
   const rutas = armario.map((x) => x.foto_path).filter(Boolean)
@@ -49,8 +66,21 @@ async function iniciar(u) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
     for (const f of data ?? []) if (f.signedUrl) urls[f.path] = f.signedUrl
   }
-  // el clima no es obligatorio: si falla, el análisis lo omite
-  pronostico(perfil.lat, perfil.lon, perfil.ciudad, hoy).then((c) => (clima = c)).catch(() => {})
+  // el clima no es obligatorio: si falla (o el día está a más de 7 días), el análisis lo omite
+  pronostico(perfil.lat, perfil.lon, perfil.ciudad, diaClima).then((c) => (clima = c)).catch(() => {})
+
+  if (para.fecha) {
+    const b = $('#para-dia'); b.hidden = false
+    b.textContent = `📅 Para ${nombreDia}${para.momento ? ` · ${para.momento}` : ''}${para.plan ? ` (${para.plan.toLowerCase()})` : ''}`
+  }
+  $('#fecha-plan').min = hoy
+  $('#fecha-plan').value = para.fecha ?? sumarDias(hoy, 1)
+  if (para.fecha && !esHoy) { // viene a planear otro día: ese es el botón principal
+    $('#btn-poner').hidden = true
+    $('#btn-planear').className = 'primario'
+    $('#btn-planear').textContent = `Guardar para ${nombreDia}`
+  }
+  $('#btn-planear').addEventListener('click', planear)
 
   $('#btn-poner').addEventListener('click', () => guardar(true))
   $('#btn-favorita').addEventListener('click', () => guardar(false))
@@ -187,8 +217,11 @@ function ordenar(lista) {
         puntaje -= Math.abs(prenda.formalidad - media) * 0.3
         const estampados = otras.filter((q) => q.estampado && q.estampado !== 'liso').length
         if (estampados && prenda.estampado && prenda.estampado !== 'liso') puntaje -= 1
+        // lo que has armado, usado y marcado como favorita antes
+        puntaje += gustoPinta(estilo, [...otras, prenda]).valor * 0.8
       }
     }
+    if (objetivo !== null && prenda.grupo !== 'accesorio') puntaje -= Math.abs(prenda.formalidad - objetivo) * 0.25
     if (prenda.colores.some((c) => evitar.has(c))) puntaje -= 0.8
     if (prenda.favorita) puntaje += 0.2
     puntaje -= prenda.veces_usada * 0.01
@@ -247,7 +280,7 @@ function pintarResumen() {
   }))
   const lista = $('#analisis')
   lista.replaceChildren(...analizar(piezas).map((t) => Object.assign(document.createElement('li'), { textContent: t })))
-  $('#btn-poner').disabled = false; $('#btn-favorita').disabled = false
+  $('#btn-poner').disabled = false; $('#btn-favorita').disabled = false; $('#btn-planear').disabled = false
   mensaje($('#msg-final'), '')
   opinarIA(piezas)
 }
@@ -290,6 +323,12 @@ function analizar(piezas) {
     const media = Math.round(forms.reduce((s, p) => s + p.formalidad, 0) / forms.length)
     notas.push(`👔 Nivel: ${['', 'muy casual', 'casual', 'smart casual', 'formal', 'de gala'][media]}.`)
   }
+  if (objetivo !== null) {
+    const media = forms.reduce((s, p) => s + p.formalidad, 0) / forms.length
+    if (media < objetivo - 1) notas.push(`📌 Para ${para.momento ?? para.plan.toLowerCase()} quizá convenga algo un poco más formal.`)
+    else if (media > objetivo + 1) notas.push(`📌 Para ${para.momento ?? para.plan.toLowerCase()} quizá quede muy formal.`)
+    else notas.push(`📌 Va bien para ${para.momento ?? para.plan.toLowerCase()}.`)
+  }
 
   // clima
   if (clima) {
@@ -299,15 +338,20 @@ function analizar(piezas) {
     const necesario = abrigoNecesario(temp)
     const base = piezas.filter((p) => ['superior', 'completo', 'inferior'].includes(p.grupo))
     const total = Math.max(...base.map((p) => p.calidez)) + (eleccion.abrigo ? eleccion.abrigo.calidez * 0.7 : 0)
-    if (total < necesario - 1) notas.push(`🥶 Podría darte frío: hoy la mínima es ${temp}°C${eleccion.abrigo ? '' : '. Agrega un abrigo'}.`)
+    if (total < necesario - 1) notas.push(`🥶 Podría darte frío: ${nombreDia} la mínima es ${temp}°C${eleccion.abrigo ? '' : '. Agrega un abrigo'}.`)
     else if (total > necesario + 1.5) notas.push(`🥵 Podría darte calor con ${clima.temp_max}°C de máxima.`)
-    else notas.push(`🌤️ Va bien con el clima de hoy (${clima.temp_min}–${clima.temp_max}°C).`)
+    else notas.push(`🌤️ Va bien con el clima de ${nombreDia} (${clima.temp_min}–${clima.temp_max}°C).`)
     if (lluvia >= 50) {
       if (eleccion.calzado?.apta_lluvia || eleccion.abrigo?.apta_lluvia) notas.push(`☔ Hay ${lluvia}% de lluvia y llevas algo que la aguanta.`)
       else notas.push(`☔ Hay ${lluvia}% de probabilidad de lluvia y nada de esto es para lluvia.`)
     }
   }
   if (!eleccion.calzado) notas.push('👟 No elegiste zapatos.')
+
+  // tu estilo (aprendido de tus pintas)
+  const gusto = gustoPinta(estilo, piezas)
+  if (gusto.parecida) notas.push('💜 Va con tu estilo: se parece a pintas que te han gustado.')
+  else if (gusto.valor <= -0.35) notas.push('🤔 Es distinta a lo que sueles elegir; si te gusta, guárdala y la app aprende.')
   return notas
 }
 
@@ -320,11 +364,13 @@ async function opinarIA(piezas) {
   caja.textContent = 'La IA está mirando tu pinta…'
   const describir = (p) => `- ${ETIQUETA[p.grupo] ?? p.grupo}: ${p.nombre} (${p.categoria}; colores: ${p.colores.join(', ') || 'sin dato'}; ` +
     `estampado: ${p.estampado}; formalidad ${p.formalidad}/5; calidez ${p.calidez}/5${p.apta_lluvia ? '; apta para lluvia' : ''})`
-  const climaTxt = clima ? `Clima de hoy en ${clima.ciudad}: ${clima.temp_min}–${clima.temp_max}°C, lluvia hasta ${clima.lluvia_prob}%.` : ''
+  const climaTxt = clima ? `Clima de ${nombreDia} en ${clima.ciudad}: ${clima.temp_min}–${clima.temp_max}°C, lluvia hasta ${clima.lluvia_prob}%.` : ''
   const pregunta = [
     'Armé esta pinta yo misma/o y quiero tu opinión sincera. No me propongas otra pinta completa: solo dime qué tal está y, si hace falta, un cambio puntual con una prenda que yo tenga.',
     ...piezas.map(describir),
+    para.fecha ? `Es para ${nombreDia}${para.momento ? `: ${para.momento}` : ''}${para.plan ? ` (plan: ${para.plan})` : ''}.` : '',
     climaTxt,
+    describirEstilo(estilo) && `Lo que la app sabe de mi estilo: ${describirEstilo(estilo)}`,
     'Responde en 4 a 6 líneas: si combina y por qué, si va con el clima, para qué ocasiones sirve y un consejo concreto.',
   ].filter(Boolean).join('\n')
   try {
@@ -354,7 +400,8 @@ async function opinarIA(piezas) {
 async function crearOutfit() {
   if (outfitId) return outfitId
   const id = crypto.randomUUID()
-  let r = await supabase.from('outfits').insert({ id, origen: 'manual', nombre: 'Armada por mí' })
+  const nombre = para.momento ? `Para ${para.momento.split(' · ')[0]}`.slice(0, 60) : 'Armada por mí'
+  let r = await supabase.from('outfits').insert({ id, origen: 'manual', nombre })
   if (r.error) throw r.error
   const capa = (g) => (['abrigo', 'calzado', 'accesorio'].includes(g) ? g : 'base')
   r = await supabase.from('outfit_prendas').insert(elegidas().map((p) => ({ outfit_id: id, prenda_id: p.id, capa: capa(p.grupo) })))
@@ -371,15 +418,34 @@ async function guardar(ponerHoy) {
     if (ponerHoy) {
       const r = await supabase.from('usos').insert({ outfit_id: id, fecha: hoy })
       if (r.error) throw r.error
-      mensaje($('#msg-final'), '¡Listo! Quedó en tu historial. Que te vaya bien hoy.', 'ok')
+      mensaje($('#msg-final'), '¡Listo! Quedó en tu historial y en Mis pintas. Que te vaya bien hoy.', 'ok')
     } else {
       const r = await supabase.from('outfits').update({ favorito: true }).eq('id', id)
       if (r.error) throw r.error
       boton.textContent = '★ Guardada como favorita'
-      mensaje($('#msg-final'), 'Guardada en tus favoritas.', 'ok')
+      mensaje($('#msg-final'), 'Guardada en tus favoritas. La encuentras en Mis pintas.', 'ok')
     }
   } catch (e) {
     boton.disabled = false
+    mensaje($('#msg-final'), traducir(e.message))
+  }
+}
+
+/** Guarda la pinta en el calendario para la fecha elegida (y el evento, si vino de uno). */
+async function planear() {
+  const b = $('#btn-planear')
+  const fecha = $('#fecha-plan').value
+  if (!esFecha(fecha) || fecha < hoy) return mensaje($('#msg-final'), 'Elige una fecha de hoy en adelante.')
+  b.disabled = true
+  try {
+    const id = await crearOutfit()
+    const mismoDia = fecha === para.fecha
+    await planearPinta(supabase, usuario.id, { fecha, outfitId: id, momento: mismoDia ? para.momento : null, eventoId: mismoDia ? para.evento : null })
+    mensaje($('#msg-final'), `Guardada en tu calendario para ${fecha === hoy ? 'hoy' : `el ${fechaLarga(fecha)}`}.`, 'ok')
+    const a = document.createElement('a'); a.href = `./calendario.html?dia=${fecha}`; a.textContent = ' Ver en el calendario →'
+    $('#msg-final').append(a)
+  } catch (e) {
+    b.disabled = false
     mensaje($('#msg-final'), traducir(e.message))
   }
 }

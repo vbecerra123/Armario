@@ -61,6 +61,56 @@ function abrigoNecesario(temp) {
   if (temp < 22) return 3.5;
   return 2;
 }
+const llave = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
+const suave = (x, escala) => Math.tanh(x / escala);
+function aprenderEstilo(pintas) {
+  const e = { pintas: 0, colores: {}, juntas: {}, prendas: {}, formalidad: null };
+  let sumaF = 0, pesoF = 0;
+  for (const { prendas, peso } of pintas) {
+    if (!peso || prendas.length < 2) continue;
+    e.pintas++;
+    for (const p of prendas) e.prendas[p.id] = (e.prendas[p.id] ?? 0) + peso;
+    for (let i = 0; i < prendas.length; i++) {
+      for (let j = i + 1; j < prendas.length; j++) {
+        const a = prendas[i], b = prendas[j];
+        e.juntas[llave(a.id, b.id)] = (e.juntas[llave(a.id, b.id)] ?? 0) + peso;
+        const n = a.colores.length * b.colores.length || 1;
+        for (const x of a.colores) for (const y of b.colores) {
+          if (x === y) continue;
+          e.colores[llave(x, y)] = (e.colores[llave(x, y)] ?? 0) + peso / n;
+        }
+      }
+    }
+    if (peso > 0) {
+      sumaF += peso * prendas.reduce((s, p) => s + p.formalidad, 0) / prendas.length;
+      pesoF += peso;
+    }
+  }
+  if (pesoF) e.formalidad = Math.round(sumaF / pesoF * 10) / 10;
+  return e;
+}
+function gustoPinta(estilo, piezas) {
+  if (!estilo || !estilo.pintas || piezas.length < 1) return { valor: 0, parecida: false };
+  let colores = 0, juntas = 0, pares = 0;
+  for (let i = 0; i < piezas.length; i++) {
+    for (let j = i + 1; j < piezas.length; j++) {
+      const a = piezas[i], b = piezas[j];
+      juntas += suave(estilo.juntas[llave(a.id, b.id)] ?? 0, 2);
+      let c = 0, n = 0;
+      for (const x of a.colores) for (const y of b.colores) if (x !== y) {
+        c += suave(estilo.colores[llave(x, y)] ?? 0, 3);
+        n++;
+      }
+      colores += n ? c / n : 0;
+      pares++;
+    }
+  }
+  const afinidad = piezas.reduce((s, p) => s + suave(estilo.prendas[p.id] ?? 0, 3), 0) / piezas.length;
+  const media = piezas.reduce((s, p) => s + p.formalidad, 0) / piezas.length;
+  const formal = estilo.formalidad !== null && estilo.pintas >= 3 ? -Math.abs(media - estilo.formalidad) * 0.25 : 0;
+  const valor = (pares ? colores / pares * 0.8 + juntas / pares * 0.8 : 0) + afinidad * 0.4 + formal;
+  return { valor: Math.round(valor * 100) / 100, parecida: valor >= 0.35 };
+}
 function grupoEfectivo(p, ocasion) {
   if (ocasion === "dormir") {
     if (p.grupo === "pijama") return "completo";
@@ -143,9 +193,11 @@ function generarCombinaciones(armario, pedido = {}) {
           if (occ > 0) razones.push(`apto para ${ocasion}`);
         }
         const gustos = 0.3 * piezas.filter((p) => p.favorita).length;
-        const rotacion = -0.05 * piezas.reduce((a, p) => a + p.veces_usada, 0);
+        const estilo = gustoPinta(pedido.estilo, piezas);
+        if (estilo.parecida) razones.push("va con tu estilo (se parece a pintas que te gustan)");
+        const rotacion = -(pedido.estilo?.pintas ? 0.02 : 0.05) * piezas.reduce((a, p) => a + p.veces_usada, 0);
         const sinZapato = zapato || sinZapatoOk ? 0 : -3;
-        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + rotacion + sinZapato;
+        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.5 + rotacion + sinZapato;
         candidatos.push({
           puntaje: Math.round(puntaje * 100) / 100,
           razones,
@@ -171,6 +223,8 @@ export {
   CHOQUES,
   NEUTROS,
   abrigoNecesario,
+  aprenderEstilo,
   armonia,
-  generarCombinaciones
+  generarCombinaciones,
+  gustoPinta
 };

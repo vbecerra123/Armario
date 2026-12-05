@@ -30,6 +30,23 @@ export interface Pedido {
   evitarIds?: string[]
   coloresEvitar?: string[]
   cantidad?: number
+  estilo?: Estilo // lo aprendido de sus pintas (aprenderEstilo); sin esto, solo reglas
+}
+
+// ------------------------------------------------------------------ estilo aprendido
+/** Una pinta del historial y cuánto le gustó: + puesta, favorita o armada por la persona; − rechazada. */
+export interface PintaVista {
+  prendas: { id: string; colores: string[]; formalidad: number }[]
+  peso: number
+}
+
+/** Lo que el motor aprende de sus pintas. Es JSON simple para poder mandarlo o guardarlo. */
+export interface Estilo {
+  pintas: number // cuántas pintas con señal hubo
+  colores: Record<string, number> // par de colores ("camel|negro") → afinidad (+ le gusta, − no)
+  juntas: Record<string, number> // par de prendas (id1|id2) → afinidad
+  prendas: Record<string, number> // prenda → afinidad
+  formalidad: number | null // formalidad media de lo que le gusta
 }
 
 export interface Candidato {
@@ -77,6 +94,64 @@ export function abrigoNecesario(temp?: number): number | undefined {
   if (temp < 18) return 5
   if (temp < 22) return 3.5
   return 2
+}
+
+const llave = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+const suave = (x: number, escala: number) => Math.tanh(x / escala) // satura: 1 pinta suma poco, 5 ya pesan
+
+/**
+ * Aprende el estilo de la persona a partir de sus pintas: qué pares de colores y de prendas combina,
+ * qué prendas prefiere y su formalidad habitual. Las pintas rechazadas restan.
+ */
+export function aprenderEstilo(pintas: PintaVista[]): Estilo {
+  const e: Estilo = { pintas: 0, colores: {}, juntas: {}, prendas: {}, formalidad: null }
+  let sumaF = 0, pesoF = 0
+  for (const { prendas, peso } of pintas) {
+    if (!peso || prendas.length < 2) continue
+    e.pintas++
+    for (const p of prendas) e.prendas[p.id] = (e.prendas[p.id] ?? 0) + peso
+    for (let i = 0; i < prendas.length; i++) {
+      for (let j = i + 1; j < prendas.length; j++) {
+        const a = prendas[i], b = prendas[j]
+        e.juntas[llave(a.id, b.id)] = (e.juntas[llave(a.id, b.id)] ?? 0) + peso
+        const n = a.colores.length * b.colores.length || 1
+        for (const x of a.colores) for (const y of b.colores) {
+          if (x === y) continue
+          e.colores[llave(x, y)] = (e.colores[llave(x, y)] ?? 0) + peso / n
+        }
+      }
+    }
+    if (peso > 0) {
+      sumaF += peso * prendas.reduce((s, p) => s + p.formalidad, 0) / prendas.length
+      pesoF += peso
+    }
+  }
+  if (pesoF) e.formalidad = Math.round((sumaF / pesoF) * 10) / 10
+  return e
+}
+
+/**
+ * Qué tanto se parece una pinta (o un par de prendas) a su estilo: de -1 a 1 aprox.
+ * 0 cuando no hay historial. `parecida` = true si se parece claramente a lo que le gusta.
+ */
+export function gustoPinta(estilo: Estilo | undefined, piezas: { id: string; colores: string[]; formalidad: number }[]) {
+  if (!estilo || !estilo.pintas || piezas.length < 1) return { valor: 0, parecida: false }
+  let colores = 0, juntas = 0, pares = 0
+  for (let i = 0; i < piezas.length; i++) {
+    for (let j = i + 1; j < piezas.length; j++) {
+      const a = piezas[i], b = piezas[j]
+      juntas += suave(estilo.juntas[llave(a.id, b.id)] ?? 0, 2)
+      let c = 0, n = 0
+      for (const x of a.colores) for (const y of b.colores) if (x !== y) { c += suave(estilo.colores[llave(x, y)] ?? 0, 3); n++ }
+      colores += n ? c / n : 0
+      pares++
+    }
+  }
+  const afinidad = piezas.reduce((s, p) => s + suave(estilo.prendas[p.id] ?? 0, 3), 0) / piezas.length
+  const media = piezas.reduce((s, p) => s + p.formalidad, 0) / piezas.length
+  const formal = estilo.formalidad !== null && estilo.pintas >= 3 ? -Math.abs(media - estilo.formalidad) * 0.25 : 0
+  const valor = (pares ? (colores / pares) * 0.8 + (juntas / pares) * 0.8 : 0) + afinidad * 0.4 + formal
+  return { valor: Math.round(valor * 100) / 100, parecida: valor >= 0.35 }
 }
 
 function grupoEfectivo(p: Prenda, ocasion?: string): Grupo | null {
@@ -173,12 +248,15 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
           if (occ > 0) razones.push(`apto para ${ocasion}`)
         }
 
-        // gustos y rotación
+        // gustos (favoritas + estilo aprendido de sus pintas) y rotación
         const gustos = 0.3 * piezas.filter((p) => p.favorita).length
-        const rotacion = -0.05 * piezas.reduce((a, p) => a + p.veces_usada, 0)
+        const estilo = gustoPinta(pedido.estilo, piezas)
+        if (estilo.parecida) razones.push('va con tu estilo (se parece a pintas que te gustan)')
+        // con estilo aprendido, rotar pesa menos: no castigar lo que usa porque le gusta
+        const rotacion = -(pedido.estilo?.pintas ? 0.02 : 0.05) * piezas.reduce((a, p) => a + p.veces_usada, 0)
         const sinZapato = zapato || sinZapatoOk ? 0 : -3
 
-        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + rotacion + sinZapato
+        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.5 + rotacion + sinZapato
         candidatos.push({
           puntaje: Math.round(puntaje * 100) / 100,
           razones,

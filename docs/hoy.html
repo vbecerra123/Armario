@@ -25,12 +25,16 @@
 
     <section class="tarjeta" id="clima" aria-live="polite"><p class="cargando">Consultando el clima…</p></section>
 
+    <!-- la pinta que dejaste lista para hoy en el calendario -->
+    <section class="tarjeta" id="planeada" hidden></section>
+
     <section class="tarjeta">
       <h2>¿Cómo va tu día?</h2>
       <p class="etiqueta-campo">¿Cómo te sientes?</p>
       <div class="chips" id="chips-animo"></div>
       <p class="etiqueta-campo">¿Qué vas a hacer?</p>
       <div class="chips" id="chips-plan"></div>
+      <p class="ayuda eventos-hoy" id="eventos-hoy" hidden></p>
       <label class="check"><input type="checkbox" id="noche"> Salgo de noche</label>
       <label class="check"><input type="checkbox" id="viajo"> Hoy estoy en otra ciudad</label>
       <label id="campo-ciudad" hidden>Ciudad<input id="ciudad" name="ciudad" autocomplete="address-level2" placeholder="Ej. Medellín…"></label>

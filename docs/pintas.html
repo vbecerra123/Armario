@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Mis pintas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#f6f4ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0a1a" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <header class="barra">
+      <div>
+        <h1>Mis pintas</h1>
+        <p class="sub" id="sub">Cargando…</p>
+      </div>
+    </header>
+
+    <nav class="pestanas" aria-label="Armar">
+      <a href="./armar.html">Armar una pinta</a>
+      <a href="./pintas.html" aria-current="page">Mis pintas</a>
+    </nav>
+
+    <!-- si viene del calendario: elegir una pinta para ese día -->
+    <p class="para-dia" id="para-dia" hidden></p>
+
+    <!-- lo que la app ha aprendido de tus pintas -->
+    <section class="tarjeta tu-estilo" id="tu-estilo" hidden>
+      <h2>💜 Lo que he aprendido de tu estilo</h2>
+      <p id="estilo-texto"></p>
+    </section>
+
+    <div class="chips" id="filtros" role="group" aria-label="Filtrar">
+      <button type="button" class="chip" data-filtro="todas" aria-pressed="true">Todas</button>
+      <button type="button" class="chip" data-filtro="favoritas" aria-pressed="false">★ Favoritas</button>
+      <button type="button" class="chip" data-filtro="manual" aria-pressed="false">Armadas por mí</button>
+      <button type="button" class="chip" data-filtro="usadas" aria-pressed="false">Ya usadas</button>
+    </div>
+
+    <p class="msg" id="msg" hidden></p>
+    <div class="outfits" id="lista" aria-live="polite">
+      <p class="cargando">Cargando tus pintas…</p>
+    </div>
+  </main>
+  <script type="module" src="./pintas.js"></script>
+</body>
+</html>

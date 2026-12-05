@@ -1,5 +1,6 @@
 import { supabase, $, mensaje, traducir, montarNav, COLORES, URL_MCP, leerPrefs, guardarPrefs, aviso } from './app.js'
 import { geocodificar } from './lib/clima.js'
+import { olvidarGoogleEnEsteNavegador } from './lib/calendario.js'
 
 montarNav('ajustes')
 
@@ -162,6 +163,7 @@ function prepararCuenta() {
   })
   $('#btn-salir').addEventListener('click', async () => {
     await supabase.auth.signOut()
+    olvidarGoogleEnEsteNavegador() // la próxima persona en este navegador no hereda la conexión con Google
     location.replace('./index.html')
   })
 }
@@ -213,7 +215,7 @@ async function eliminarCuenta(e) {
     return mensaje(msg, texto)
   }
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-  localStorage.clear()
+  localStorage.clear(); sessionStorage.clear()
   alert('Tu cuenta y todos tus datos fueron eliminados.')
   location.replace('./index.html')
 }
