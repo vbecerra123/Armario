@@ -223,7 +223,7 @@ erDiagram
   | Llenar datos con IA | `ANALISIS_POR_DIA` | 40 |
   | Planchar con IA | `PLANCHADOS_POR_DIA` | 10 |
 
-- **Máximos por persona:** 500 prendas y 600 fotos en Storage.
+- **Máximo por persona:** 500 prendas. Las fotos no tienen tope de cantidad; cada una puede pesar hasta 5 MB.
 - **Eliminar cuenta:** en Ajustes (web y app), la función `eliminar-cuenta` borra las fotos, todos los datos y el usuario. Es el derecho de supresión de la Ley 1581 de 2012.
 - **Librería de Supabase en la web:** `docs/lib/supabase-js.js` es una copia fija de `@supabase/supabase-js` 2.120.0. No se baja de un CDN, para que una versión nueva o comprometida no llegue sola al navegador. Para actualizarla, sube primero la versión en `movil/package.json` y luego, desde `movil/`:
 
