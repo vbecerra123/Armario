@@ -80,6 +80,9 @@ async function registrar(cab: Record<string, string>, modelo: string) {
 
 /** FLUX.2 [klein] 4B en Cloudflare Workers AI (gratis). `imagen` debe ser menor de 512×512. */
 async function pedirCloudflare(espera: number, imagen: string, mime: string) {
+  if (!/^[0-9a-f]{32}$/i.test(CF_CUENTA ?? '')) {
+    throw new ErrorHttp(500, 'cuenta_invalida', 'CLOUDFLARE_ACCOUNT_ID no es un Account ID (32 letras y números, no el correo). Cópialo del panel de Cloudflare.')
+  }
   const inicio = Date.now()
   const form = new FormData()
   form.append('prompt', `${INSTRUCCIONES}\nThe garment to edit is image 0.`)
