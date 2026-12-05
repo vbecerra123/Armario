@@ -410,12 +410,13 @@ async function plancharConIA() {
     boton.disabled = true; guardarBtn.disabled = true
     estado.textContent = '👔 Planchando la prenda con IA… (puede tardar hasta un minuto)'
     const imagen = await aDataUrl(await aJpeg(await reducir(fotoOriginal, 1024)))
+    const imagenPequena = await aDataUrl(await aJpeg(await reducir(fotoOriginal, 500))) // Cloudflare: menor de 512×512
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
     const r = await fetch(`${SUPABASE_URL}/functions/v1/planchar-prenda`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ imagen }),
+      body: JSON.stringify({ imagen, imagen_pequena: imagenPequena }),
       signal: AbortSignal.timeout(140_000),
     }).catch(() => { throw new Error('No pude conectarme con la IA. Intenta de nuevo.') })
     const cuerpo = await r.json().catch(() => null)

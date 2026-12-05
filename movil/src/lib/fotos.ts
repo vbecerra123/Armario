@@ -84,7 +84,8 @@ export async function plancharPrenda(uri: string): Promise<string> {
     ? (await File.downloadFileAsync(uri, new File(Paths.cache, `para-planchar-${Date.now()}.jpg`))).uri
     : uri
   const imagen = await aBase64(await comprimir({ uri: local }, 1024))
-  const { data, error } = await supabase.functions.invoke('planchar-prenda', { body: { imagen } })
+  const imagen_pequena = await aBase64(await comprimir({ uri: local }, 500)) // Cloudflare: menor de 512×512
+  const { data, error } = await supabase.functions.invoke('planchar-prenda', { body: { imagen, imagen_pequena } })
   if (error || !data?.imagen) {
     const cuerpo = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null)
     throw new Error(cuerpo?.error ?? 'La IA no pudo planchar la foto. Intenta de nuevo.')

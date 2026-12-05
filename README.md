@@ -155,18 +155,26 @@ Al elegir la foto de una prenda nueva, la IA sugiere tipo, colores, estampado, f
 Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que tocar el código ni desplegar otra vez. Hoy el principal es `nvidia/nemotron-3.5-super-vl-120b-a12b` (`mistralai/mistral-large-4-1t-a52b` pasaba siempre de 45 s). Si el principal tarda más de 45 s o falla, se prueban en orden los de `NVIDIA_VLM_MODEL_RESPALDO` (opcional, ids separados por coma; por defecto `nvidia/nemotron-3.5-super-vl-120b-a12b,google/gemma-3-4b-it`; `off` para desactivarlo), sin pasar de 115 s en total. NVIDIA retira modelos sin avisar: responden 404 "Function … Not found for account" (le pasó a `google/gemma-3-12b-it`). Los ids exactos están en `https://integrate.api.nvidia.com/v1/models`. El nivel gratis de NVIDIA es para prototipos, con unas 40 solicitudes por minuto entre todas las personas; si la IA está ocupada, la app lo avisa y el formulario se llena a mano.
 
 
-### 12. Planchar la prenda con IA (de pago, Google)
+### 12. Planchar la prenda con IA (gratis, Cloudflare)
 
-El botón **👔 Planchar con IA** (web y celular) manda la foto a la función `planchar-prenda`. Un modelo de Google que edita imágenes la devuelve como foto de catálogo: sin arrugas, bien acomodada, sobre fondo crema. Solo corre cuando la persona toca el botón. El resultado queda como "Después" y la original sigue disponible ("Antes" en la web, "↺ Usar original" en el celular), porque la IA a veces cambia un logo o un estampado.
+El botón **👔 Planchar con IA** (web y celular) manda la foto a la función `planchar-prenda`. Un modelo que edita imágenes la devuelve como foto de catálogo: sin arrugas, bien acomodada, sobre fondo crema. Solo corre cuando la persona toca el botón. El resultado queda como "Después" y la original sigue disponible ("Antes" en la web, "↺ Usar original" en el celular), porque la IA a veces cambia un logo o un estampado.
+
+Usa **FLUX.2 [klein] 4B** en [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/). El cupo gratis es de 10.000 "neuronas" al día por cuenta, unas 100 fotos al día entre todas las personas, y se renueva a las 00:00 UTC. Cloudflare solo acepta fotos de entrada menores de 512×512, así que la app manda también una copia pequeña.
+
+1. Crea una cuenta gratis en <https://dash.cloudflare.com>. Copia el **Account ID**, que está en la página de inicio, a la derecha, o en **Workers AI** → **Use REST API**.
+2. Crea un token en **My Profile** → **API Tokens** → **Create Token** → plantilla **Workers AI**.
+3. Guárdalos como secretos. No los pegues en el código ni en el chat:
 
 ```powershell
+npx supabase secrets set CLOUDFLARE_ACCOUNT_ID=tu_account_id
+npx supabase secrets set CLOUDFLARE_API_TOKEN=tu_token
 npx supabase db push --remote
 npx supabase functions deploy planchar-prenda --use-api
 ```
 
-- Usa la llave `GEMINI_API_KEY` o, si falta, `LLM_API_KEY` (la del asistente). Los modelos que editan imágenes no suelen tener cupo gratis: la llave necesita facturación activa en Google AI Studio (alrededor de US$0,04–0,07 por foto). Si no la tiene, la app muestra "La llave de Google no tiene cupo para editar imágenes".
-- `IMG_MODEL` (opcional): ids separados por coma que se prueban en orden. Por defecto `gemini-3.1-flash-image-preview,gemini-2.5-flash-image`.
-- `PLANCHADOS_POR_DIA` (opcional, por defecto 10): tope por persona en 24 h. Se cuenta en la tabla `planchados_foto`.
+- `PLANCHADOS_POR_DIA` (opcional, por defecto 10): tope por persona en 24 h, para que nadie gaste el cupo de todos. Se cuenta en la tabla `planchados_foto`.
+- Gemini (de pago) queda apagado. Para usarlo como respaldo: `PLANCHAR_CON=cloudflare,gemini`. Usa `GEMINI_API_KEY` o `LLM_API_KEY`, necesita facturación activa, y sus modelos se eligen con `IMG_MODEL` (por defecto `gemini-3.1-flash-image-preview,gemini-2.5-flash-image`).
+- Licencia: revisa los [términos de Black Forest Labs](https://bfl.ai/legal/terms-of-service) antes de un uso comercial.
 
 ## Herramientas del servidor MCP
 
