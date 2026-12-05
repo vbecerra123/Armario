@@ -28,6 +28,7 @@ let procesando = 0 // turno de la mejora en curso (0 = ninguna); para ignorar re
 let urlsVista = [] // object URLs que hay que liberar
 const PREFS_FOTO = 'armario-foto'
 const prefsFoto = { auto: true, liviano: false, ...JSON.parse(localStorage.getItem(PREFS_FOTO) || '{}') }
+let planchado = 0 // turno del último "Planchar con IA"
 let analisis = 0 // turno del último "Rellenar con IA" (para ignorar respuestas viejas)
 let coloresElegidos = []
 
@@ -177,6 +178,7 @@ function prepararFormulario() {
   }
   $('#btn-mejorar').addEventListener('click', () => procesarFoto())
   $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
+  $('#btn-planchar').addEventListener('click', () => plancharConIA())
   $('#op-original').addEventListener('click', () => elegirVersion('original'))
   $('#op-mejorada').addEventListener('click', () => elegirVersion('mejorada'))
   const auto = $('#auto-mejorar'), liviano = $('#btn-liviano')
@@ -192,7 +194,7 @@ function prepararFormulario() {
   })
   $('#btn-agregar').addEventListener('click', () => abrir(null))
   $('#btn-cancelar').addEventListener('click', () => dlg.close())
-  dlg.addEventListener('close', () => { cancelarMejora(); procesando = 0; analisis++; limpiarVista() })
+  dlg.addEventListener('close', () => { cancelarMejora(); procesando = 0; analisis++; planchado++; limpiarVista() })
   $('#btn-eliminar').addEventListener('click', eliminar)
   form.addEventListener('submit', guardar)
 }
@@ -223,7 +225,7 @@ function abrir(p) {
   editando = p; analisis++
   reiniciarFoto()
   $('#estado-ia').textContent = ''
-  $('#btn-rellenar').disabled = false; $('#btn-mejorar').disabled = false; $('#btn-guardar').disabled = false
+  $('#btn-rellenar').disabled = false; $('#btn-planchar').disabled = false; $('#btn-mejorar').disabled = false; $('#btn-guardar').disabled = false
   form.reset(); mensaje(msgForm, '')
   $('#dlg-titulo').textContent = p ? 'Editar prenda' : 'Agregar prenda'
   form.querySelectorAll('.solo-editar').forEach((el) => (el.hidden = !p))
@@ -252,7 +254,7 @@ function guardarPrefsFoto(cambios) {
 }
 
 function reiniciarFoto() {
-  cancelarMejora()
+  cancelarMejora(); planchado++
   fotoNueva = null; fotoOriginal = null; fotoMejorada = null; origenGuardado = false; usar = 'mejorada'; procesando = 0
   $('#estado-foto').textContent = ''
 }
@@ -381,12 +383,55 @@ async function rellenarConIA() {
     if (!r.ok || !cuerpo?.sugerencia) throw new Error(cuerpo?.error || 'La IA no pudo analizar la foto. Llena los datos a mano.')
     aplicarSugerencia(cuerpo.sugerencia)
     estado.className = 'ayuda ia-ok'
-    estado.textContent = `✨ Sugerido por IA${cuerpo.sugerencia.confianza < 0.6 ? ' (no está muy segura)' : ''}: revisa antes de guardar.`
+    const s = cuerpo.sugerencia
+    estado.textContent = `✨ La IA llenó los datos${s.confianza < 0.6 ? ' (no está muy segura)' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`
   } catch (err) {
     if (turno !== analisis) return
     estado.className = 'ayuda'; estado.textContent = err.message
   } finally {
     if (turno === analisis) boton.disabled = false
+  }
+}
+
+/**
+ * "Planchar con IA" (de pago, lo pide la persona): la función planchar-prenda devuelve la prenda sin arrugas
+ * y bien presentada. Queda como la versión "Después"; la original sigue disponible en "Antes".
+ */
+async function plancharConIA() {
+  if (procesando) return mensaje(msgForm, 'Espera a que termine de mejorar la foto.')
+  const turno = ++planchado
+  const estado = $('#estado-foto'), boton = $('#btn-planchar'), guardarBtn = $('#btn-guardar')
+  try {
+    if (!fotoOriginal && editando?.foto_path) {
+      fotoOriginal = await (await fetch(urls[editando.foto_path])).blob()
+      origenGuardado = true
+    }
+    if (!fotoOriginal) return
+    boton.disabled = true; guardarBtn.disabled = true
+    estado.textContent = '👔 Planchando la prenda con IA… (puede tardar hasta un minuto)'
+    const imagen = await aDataUrl(await aJpeg(await reducir(fotoOriginal, 1024)))
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/planchar-prenda`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ imagen }),
+      signal: AbortSignal.timeout(140_000),
+    }).catch(() => { throw new Error('No pude conectarme con la IA. Intenta de nuevo.') })
+    const cuerpo = await r.json().catch(() => null)
+    if (turno !== planchado || !dlg.open) return // se cerró el formulario o se eligió otra foto
+    if (!r.ok || !cuerpo?.imagen) throw new Error(cuerpo?.error || 'La IA no pudo planchar la foto. Intenta de nuevo.')
+    const png = await (await fetch(`data:${cuerpo.mime};base64,${cuerpo.imagen}`)).blob()
+    fotoMejorada = await aJpeg(await reducir(png))
+    if (turno !== planchado) return
+    elegirVersion('mejorada')
+    mostrarFoto()
+    estado.textContent = '👔 Lista. Revisa que sea tu misma prenda (colores, logos, estampado) y elige cuál guardar.'
+  } catch (err) {
+    if (turno !== planchado) return
+    estado.textContent = err.message
+  } finally {
+    if (turno === planchado) { boton.disabled = false; if (!procesando) guardarBtn.disabled = false }
   }
 }
 

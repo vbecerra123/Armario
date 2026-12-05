@@ -75,6 +75,31 @@ export async function analizarPrenda(uri: string): Promise<Sugerencia> {
   return data.sugerencia
 }
 
+/**
+ * "Planchar con IA" (de pago, lo pide la persona): la función planchar-prenda devuelve la prenda sin arrugas
+ * y bien presentada. Devuelve la uri de un JPEG local listo para subir.
+ */
+export async function plancharPrenda(uri: string): Promise<string> {
+  const local = /^https?:/.test(uri) && Platform.OS !== 'web'
+    ? (await File.downloadFileAsync(uri, new File(Paths.cache, `para-planchar-${Date.now()}.jpg`))).uri
+    : uri
+  const imagen = await aBase64(await comprimir({ uri: local }, 1024))
+  const { data, error } = await supabase.functions.invoke('planchar-prenda', { body: { imagen } })
+  if (error || !data?.imagen) {
+    const cuerpo = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null)
+    throw new Error(cuerpo?.error ?? 'La IA no pudo planchar la foto. Intenta de nuevo.')
+  }
+  const mime: string = data.mime ?? 'image/png'
+  let salida: string
+  if (Platform.OS === 'web') salida = `data:${mime};base64,${data.imagen}`
+  else {
+    const archivo = new File(Paths.cache, `planchada-${Date.now()}.${mime.includes('jpeg') ? 'jpg' : 'png'}`)
+    archivo.write(data.imagen, { encoding: 'base64' })
+    salida = archivo.uri
+  }
+  return comprimir({ uri: salida })
+}
+
 async function aBase64(uri: string): Promise<string> {
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob()

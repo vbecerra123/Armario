@@ -6,7 +6,7 @@ import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'rea
 import { Boton, Chip, estilos as ui, Mensaje, Pantalla, Tarjeta, Texto } from '@/components/ui'
 import { CALIDEZ, COLORES, ESTADOS, ESTAMPADOS, FORMALIDAD, GRUPOS } from '@/constants/colores'
 import { Espacio, useTema } from '@/constants/theme'
-import { analizarPrenda, borrarFotos, elegirFoto, subirFoto, type Sugerencia } from '@/lib/fotos'
+import { analizarPrenda, borrarFotos, elegirFoto, plancharPrenda, subirFoto, type Sugerencia } from '@/lib/fotos'
 import { useSesion } from '@/lib/sesion'
 import { firmarFotos, supabase, traducir } from '@/lib/supabase'
 
@@ -39,6 +39,9 @@ export default function Prenda() {
   const [analizando, setAnalizando] = useState(false)
   const [estadoIA, setEstadoIA] = useState<{ texto: string; ok?: boolean } | null>(null)
   const turnoIA = useRef(0) // para ignorar respuestas de una foto anterior
+  const [planchando, setPlanchando] = useState(false)
+  const [estadoPlancha, setEstadoPlancha] = useState<string | null>(null)
+  const turnoPlancha = useRef(0)
   const [msg, setMsg] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -75,6 +78,7 @@ export default function Prenda() {
     try {
       const elegida = await elegirFoto(origen)
       if (elegida) {
+        turnoPlancha.current++; setPlanchando(false); setEstadoPlancha(null)
         setFotoOriginal(elegida.original); setFotoNueva(elegida.mejorada); setMsg('')
         if (!editando) rellenarConIA(elegida.original) // prenda nueva: sugerir los datos de una vez
       }
@@ -91,11 +95,29 @@ export default function Prenda() {
       const s = await analizarPrenda(fuente)
       if (turno !== turnoIA.current) return
       aplicarSugerencia(s)
-      setEstadoIA({ texto: `✨ Sugerido por IA${s.confianza < 0.6 ? ' (no está muy segura)' : ''}: revisa antes de guardar.`, ok: true })
+      setEstadoIA({ texto: `✨ La IA llenó los datos${s.confianza < 0.6 ? ' (no está muy segura)' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`, ok: true })
     } catch (e) {
       if (turno === turnoIA.current) setEstadoIA({ texto: (e as Error).message })
     } finally {
       if (turno === turnoIA.current) setAnalizando(false)
+    }
+  }
+
+  /** "Planchar con IA": deja la prenda sin arrugas y bien presentada; "Usar original" la deshace. */
+  async function planchar() {
+    const fuente = fotoOriginal ?? fotoActual?.url
+    if (!fuente) return
+    const turno = ++turnoPlancha.current
+    setPlanchando(true); setEstadoPlancha('👔 Planchando la prenda con IA… (puede tardar hasta un minuto)')
+    try {
+      const planchada = await plancharPrenda(fuente)
+      if (turno !== turnoPlancha.current) return
+      setFotoNueva(planchada)
+      setEstadoPlancha('👔 Lista. Revisa que sea tu misma prenda (colores, logos, estampado) antes de guardar.')
+    } catch (e) {
+      if (turno === turnoPlancha.current) setEstadoPlancha((e as Error).message)
+    } finally {
+      if (turno === turnoPlancha.current) setPlanchando(false)
     }
   }
 
@@ -118,6 +140,7 @@ export default function Prenda() {
 
   async function guardar() {
     if (!session) return
+    if (planchando) return setMsg('Espera a que termine de planchar la foto.')
     if (!nombre.trim()) return setMsg('Ponle un nombre a la prenda.')
     if (!categoriaId) return setMsg('Elige el tipo de prenda.')
     if (!colores.length) return setMsg('Marca al menos un color.')
@@ -202,7 +225,12 @@ export default function Prenda() {
               <Boton texto="↺ Usar original" variante="secundario" alPresionar={() => setFotoNueva(fotoOriginal)} style={{ marginTop: Espacio.dos }} />
             )}
             {vista && (
-              <Boton texto="🪄 Rellenar con IA" variante="secundario" alPresionar={() => rellenarConIA()} cargando={analizando}
+              <Boton texto="👔 Planchar con IA" variante="secundario" alPresionar={planchar} cargando={planchando}
+                style={{ marginTop: Espacio.dos }} />
+            )}
+            {estadoPlancha && <Texto suave>{estadoPlancha}</Texto>}
+            {vista && (
+              <Boton texto="🪄 Llenar datos con IA" variante="secundario" alPresionar={() => rellenarConIA()} cargando={analizando}
                 style={{ marginTop: Espacio.dos }} />
             )}
             {estadoIA && <Text style={{ color: estadoIA.ok ? t.ok : t.suave, marginTop: Espacio.uno }}>{estadoIA.texto}</Text>}
