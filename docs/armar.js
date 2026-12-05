@@ -8,6 +8,7 @@ import { armonia, abrigoNecesario, gustoPinta, CHOQUES } from './lib/motor.js'
 import { cargarEstilo, describirEstilo } from './lib/estilo.js'
 import { pronostico } from './lib/clima.js'
 import { markdown } from './lib/markdown.js'
+import { montarVista } from './lib/vista.js'
 import { PLANES, esFecha, fechaLarga, sumarDias, planearPinta } from './lib/calendario.js'
 
 montarNav('armar')
@@ -282,6 +283,8 @@ function pintarResumen() {
   lista.replaceChildren(...analizar(piezas).map((t) => Object.assign(document.createElement('li'), { textContent: t })))
   $('#btn-poner').disabled = false; $('#btn-favorita').disabled = false; $('#btn-planear').disabled = false
   mensaje($('#msg-final'), '')
+  // la IA junta las prendas en una imagen (crea la pinta si aún no está guardada)
+  montarVista($('#vista-armar'), { prendas: piezas, urls, usuarioId: usuario.id, asegurarOutfit: crearOutfit })
   opinarIA(piezas)
 }
 

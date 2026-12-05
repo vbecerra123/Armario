@@ -285,6 +285,29 @@ Cómo funciona por dentro:
 - Los eventos **no se guardan** en la base de datos. Solo se guarda el título del evento al que asocias una pinta.
 - "Desconectar" revoca el permiso en Google.
 
+### 16. Ver cómo se ve la pinta (IA, gratis con Cloudflare)
+
+En Armar, en Mis pintas y en cada día del Calendario, el botón **"✨ Ver cómo se ve junta"** pide a la IA una imagen con toda la pinta. Hay cuatro modos:
+
+- **En maniquí**
+- **Puesta · mujer**: de cuerpo entero, sin mostrar la cara.
+- **Puesta · hombre**: igual, de cuerpo entero y sin cara.
+- **Juntas**: las prendas acomodadas, vistas desde arriba.
+
+Cómo funciona:
+
+- El navegador arma un collage de 500×500 con las fotos de las prendas. La función `vestir-pinta` se lo pasa a FLUX.2 klein en Cloudflare, el mismo modelo de Planchar.
+- La imagen queda guardada en `<usuario>/pintas/<outfit>.jpg` y en `outfits.vista_path`, así no se vuelve a generar. El calendario la muestra en el día y en miniatura en el mes.
+- Se comparte el cupo gratis de Cloudflare con Planchar (10.000 neuronas al día).
+- Cada persona tiene un tope de `VISTAS_POR_DIA` imágenes en 24 horas (por defecto 15).
+
+Para activarlo:
+
+```powershell
+npx supabase db push --remote
+npx supabase functions deploy vestir-pinta --use-api
+```
+
 ## Seguridad y límites
 
 - **Datos:** todas las tablas tienen RLS: cada persona solo ve y cambia lo suyo. Las fotos van en un bucket privado, en la carpeta de cada persona, y se ven con enlaces que vencen en 1 hora.

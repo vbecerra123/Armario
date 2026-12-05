@@ -5,6 +5,7 @@ import {
   hoyISO, fechaLarga, esFecha, sumarDias, planDeEvento, etiquetaEvento,
   usarCuentaGoogleDe, googleConfigurado, googleConectado, tieneTokenGoogle, precargarGoogle, conectarGoogle, desconectarGoogle, eventosGoogle,
 } from './lib/calendario.js'
+import { montarVista } from './lib/vista.js'
 
 montarNav('calendario')
 
@@ -12,7 +13,8 @@ const BUCKET = 'prendas'
 const hoy = hoyISO()
 const DIAS_SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ORDEN_CAPA = { base: 0, abrigo: 1, calzado: 2, accesorio: 3 }
-const OUTFIT = 'id, nombre, outfit_prendas(capa, prendas(id, nombre, categoria, colores, foto_path))'
+// categoria y grupo no son columnas de prendas: vienen de la tabla categorias
+const OUTFIT = 'id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))'
 
 const pedido = new URLSearchParams(location.search).get('dia')
 let elegido = esFecha(pedido) ? pedido : hoy
@@ -20,6 +22,7 @@ let anio = Number(elegido.slice(0, 4)), mes = Number(elegido.slice(5, 7)) - 1
 let usuario
 let planeadas = [], usadas = [], eventos = [], urls = {}
 let errorGoogle = ''
+let turno = 0 // descarta respuestas de un mes anterior si se cambia rápido
 
 const { data: { session } } = await supabase.auth.getSession()
 if (!session) location.replace('./index.html')
@@ -48,7 +51,6 @@ function rango() {
   return { desde, hasta }
 }
 
-let turno = 0
 async function cargar() {
   const yo = ++turno
   const { desde, hasta } = rango()
@@ -70,7 +72,7 @@ async function cargar() {
   }
   if (yo !== turno) return
 
-  const rutas = [...new Set([...planeadas, ...usadas].flatMap((x) => prendasDe(x.outfits).map((q) => q.foto_path)).filter(Boolean))]
+  const rutas = [...new Set([...planeadas, ...usadas].flatMap((x) => [x.outfits?.vista_path, ...prendasDe(x.outfits).map((q) => q.foto_path)]).filter(Boolean))]
     .filter((r) => !urls[r])
   if (rutas.length) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
@@ -83,7 +85,8 @@ async function cargar() {
 }
 
 const prendasDe = (o) => (o?.outfit_prendas ?? []).filter((op) => op.prendas)
-  .sort((a, b) => (ORDEN_CAPA[a.capa] ?? 9) - (ORDEN_CAPA[b.capa] ?? 9)).map((op) => op.prendas)
+  .sort((a, b) => (ORDEN_CAPA[a.capa] ?? 9) - (ORDEN_CAPA[b.capa] ?? 9))
+  .map(({ prendas: p }) => ({ ...p, categoria: p.categorias?.nombre ?? '', grupo: p.categorias?.grupo ?? '' }))
 
 // ------------------------------------------------------------------ Google
 function pintarGoogle() {
@@ -140,7 +143,11 @@ function pintarMes(desde, hasta) {
     for (const [cuantos, clase] of [[Math.min(ev, 3), 'evento'], [Math.min(pl, 2), 'pinta'], [Math.min(us, 1), 'usada']]) {
       for (let i = 0; i < cuantos; i++) puntos.append(Object.assign(document.createElement('span'), { className: `punto ${clase}` }))
     }
-    b.append(n, puntos)
+    b.append(n)
+    const plan = planeadas.find((x) => x.fecha === f)
+    const foto = plan && (urls[plan.outfits?.vista_path] ?? urls[prendasDe(plan.outfits).find((q) => urls[q.foto_path])?.foto_path])
+    if (foto) { const im = document.createElement('img'); im.className = 'mini-pinta'; im.src = foto; im.alt = ''; b.append(im) }
+    b.append(puntos)
     b.addEventListener('click', () => {
       elegido = f
       history.replaceState(null, '', `?dia=${f}`)
@@ -233,9 +240,24 @@ function tarjetaPinta(x, planeada) {
   const o = x.outfits
   const art = document.createElement('article'); art.className = 'pinta-dia'
   const h = document.createElement('h4'); h.textContent = x.momento || o?.nombre || 'Pinta'
+  const prendas = prendasDe(o)
   const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
-  fotos.append(...prendasDe(o).map(figura))
-  art.append(h, fotos)
+  fotos.append(...prendas.map(figura))
+  art.append(h)
+  if (planeada && o) {
+    // la pinta en grande: la imagen hecha con IA (si ya existe) y el botón para generarla
+    const vista = document.createElement('div')
+    montarVista(vista, {
+      prendas, urls, usuarioId: usuario.id, vistaUrl: urls[o.vista_path],
+      asegurarOutfit: async () => o.id,
+      alGenerar: (ruta, url) => { o.vista_path = ruta; urls[ruta] = url; pintarMes(...Object.values(rango())) },
+    })
+    art.append(vista)
+  } else if (o?.vista_path && urls[o.vista_path]) {
+    const im = document.createElement('img'); im.className = 'vista-ia-sola'; im.src = urls[o.vista_path]; im.alt = 'Cómo se veía la pinta'
+    art.append(im)
+  }
+  art.append(fotos)
   if (planeada) {
     const fila = document.createElement('div'); fila.className = 'fila-botones'
     if (elegido === hoy) {

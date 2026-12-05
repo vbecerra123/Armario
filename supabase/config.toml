@@ -22,3 +22,6 @@ verify_jwt = false
 [functions.eliminar-cuenta]
 # Valida la sesión ella misma (con el token de la persona) y maneja CORS. Borra solo la cuenta de quien llama.
 verify_jwt = false
+
+[functions.vestir-pinta]
+verify_jwt = false # la función valida la sesión con /auth/v1/user

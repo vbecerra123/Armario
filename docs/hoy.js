@@ -276,10 +276,10 @@ async function copiarMensaje() {
 /** Si en el calendario dejó lista una pinta para hoy, la muestra arriba. */
 async function mostrarPlaneada() {
   const { data, error } = await supabase.from('pintas_planeadas')
-    .select('id, momento, outfits(id, nombre, outfit_prendas(capa, prendas(id, nombre, categoria, colores, foto_path)))')
+    .select('id, momento, outfits(id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre))))')
     .eq('fecha', hoy).order('creado')
   if (error || !data?.length) return // sin migración o sin nada planeado: no se muestra
-  const rutas = data.flatMap((x) => (x.outfits?.outfit_prendas ?? []).map((op) => op.prendas?.foto_path)).filter(Boolean)
+  const rutas = data.flatMap((x) => [x.outfits?.vista_path, ...(x.outfits?.outfit_prendas ?? []).map((op) => op.prendas?.foto_path)]).filter(Boolean)
   const firmadas = {}
   if (rutas.length) {
     const { data: f } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
@@ -298,7 +298,7 @@ async function mostrarPlaneada() {
       const p = op.prendas; if (!p) continue
       const fig = document.createElement('figure')
       if (p.foto_path && firmadas[p.foto_path]) fig.append(Object.assign(document.createElement('img'), { src: firmadas[p.foto_path], alt: p.nombre, loading: 'lazy' }))
-      else fig.append(Object.assign(document.createElement('div'), { className: 'sin-imagen-mini', textContent: p.categoria }))
+      else fig.append(Object.assign(document.createElement('div'), { className: 'sin-imagen-mini', textContent: p.categorias?.nombre ?? '' }))
       fig.append(Object.assign(document.createElement('figcaption'), { textContent: p.nombre }))
       fotos.append(fig)
     }
@@ -312,7 +312,9 @@ async function mostrarPlaneada() {
       if (e) { b.disabled = false; return mensaje($('#msg-dia'), traducir(e.message)) }
       b.textContent = '✓ ¡Que te vaya bien!'
     })
-    art.append(h, fotos, b)
+    if (o.vista_path && firmadas[o.vista_path]) {
+      art.append(h, Object.assign(document.createElement('img'), { className: 'vista-ia-sola', src: firmadas[o.vista_path], alt: 'Cómo se ve la pinta' }), fotos, b)
+    } else art.append(h, fotos, b)
     caja.append(art)
   }
   const a = Object.assign(document.createElement('a'), { href: `./calendario.html?dia=${hoy}`, className: 'enlace', textContent: 'Ver en el calendario →' })

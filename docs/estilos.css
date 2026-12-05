@@ -464,3 +464,16 @@ body.pagina-chat { padding-bottom: 0; }
 .planear .fila-botones { margin-top: 0; }
 .planear input[type="date"] { flex: 1; margin: 0; }
 .eventos-hoy { margin: -4px 0 12px; }
+
+/* ---------- "Ver cómo se ve" (imagen de la pinta hecha con IA) ---------- */
+.vista { display: flex; flex-direction: column; gap: 8px; }
+.vista-ia { margin: 0; }
+.vista-ia img, .vista-ia-sola { display: block; width: 100%; max-width: 360px; aspect-ratio: 3 / 4; object-fit: cover; margin: 0 auto;
+  border-radius: 16px; background: #F4F1EC; box-shadow: var(--sombra); }
+.vista-ia figcaption { text-align: center; font-size: .72rem; color: var(--suave); margin-top: 6px; }
+.chips-mini { margin: 0; gap: 6px; }
+.chips-mini .chip { padding: 5px 10px; font-size: .78rem; }
+.vista .fila-botones { margin-top: 0; }
+.dia-mes .mini-pinta { width: 26px; height: 34px; object-fit: cover; border-radius: 6px; background: #F4F1EC; }
+.dia-mes[aria-pressed="true"] .mini-pinta { box-shadow: 0 0 0 2px #fff; }
+@media (max-width: 420px) { .dia-mes .mini-pinta { width: 20px; height: 26px; } }

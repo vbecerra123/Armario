@@ -5,6 +5,7 @@ import { supabase, $, mensaje, traducir, montarNav, COLORES } from './app.js'
 import { aprenderEstilo } from './lib/motor.js'
 import { pesoPinta, describirEstilo } from './lib/estilo.js'
 import { esFecha, fechaLarga, planearPinta } from './lib/calendario.js'
+import { montarVista } from './lib/vista.js'
 
 montarNav('armar')
 
@@ -40,8 +41,8 @@ for (const b of document.querySelectorAll('#filtros .chip')) {
 
 async function cargar() {
   const { data, error } = await supabase.from('outfits')
-    .select('id, nombre, origen, favorito, creado, usos(fecha), sugerencias(estado), ' +
-      'outfit_prendas(capa, prendas(id, nombre, categoria, grupo, colores, formalidad, foto_path, estado))')
+    .select('id, nombre, origen, favorito, creado, vista_path, usos(fecha), sugerencias(estado), ' +
+      'outfit_prendas(capa, prendas(id, nombre, colores, formalidad, foto_path, estado, categorias(nombre, grupo)))')
     .order('creado', { ascending: false }).limit(300)
   if (error) { $('#lista').replaceChildren(); $('#sub').textContent = ''; return mensaje($('#msg'), traducir(error.message)) }
 
@@ -51,7 +52,7 @@ async function cargar() {
     prendas: (o.outfit_prendas ?? [])
       .filter((op) => op.prendas)
       .sort((a, b) => (ORDEN_CAPA[a.capa] ?? 9) - (ORDEN_CAPA[b.capa] ?? 9))
-      .map((op) => op.prendas),
+      .map(({ prendas: p }) => ({ ...p, categoria: p.categorias?.nombre ?? '', grupo: p.categorias?.grupo ?? '' })),
   }))
 
   // estilo: se aprende de todas (también de las rechazadas, que restan)
@@ -65,7 +66,7 @@ async function cargar() {
   // se listan las que son "tuyas": armadas por ti, favoritas o usadas (no las sugerencias que rechazaste)
   pintas = todas.filter((o) => o.prendas.length && (o.origen === 'manual' || o.favorito || o.usos.length))
 
-  const rutas = [...new Set(pintas.flatMap((o) => o.prendas.map((p) => p.foto_path)).filter(Boolean))]
+  const rutas = [...new Set(pintas.flatMap((o) => [o.vista_path, ...o.prendas.map((p) => p.foto_path)]).filter(Boolean))]
   if (rutas.length) {
     const { data: f } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
     for (const x of f ?? []) if (x.signedUrl) urls[x.path] = x.signedUrl
@@ -141,7 +142,13 @@ function tarjeta(o) {
     boton('Eliminar', 'enlace peligro-texto', () => eliminar(o, art)),
   )
 
-  art.append(cab, meta, fotos)
+  const vista = document.createElement('div')
+  montarVista(vista, {
+    prendas: o.prendas, urls, usuarioId, vistaUrl: urls[o.vista_path],
+    asegurarOutfit: async () => o.id,
+    alGenerar: (ruta, url) => { o.vista_path = ruta; urls[ruta] = url },
+  })
+  art.append(cab, meta, vista, fotos)
   if (fuera.length) art.append(aviso)
   art.append(fila)
   return art
@@ -200,6 +207,7 @@ async function eliminar(o, art) {
   if (!confirm(`¿Eliminar "${o.nombre || 'esta pinta'}"? Se borra también su historial de uso. Las prendas no se tocan.`)) return
   const { error } = await supabase.from('outfits').delete().eq('id', o.id)
   if (error) return mensaje($('#msg'), traducir(error.message))
+  if (o.vista_path) supabase.storage.from(BUCKET).remove([o.vista_path]).catch(() => {}) // su imagen de IA
   pintas = pintas.filter((x) => x !== o)
   art.remove()
   pintar()
