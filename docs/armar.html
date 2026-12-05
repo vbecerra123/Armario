@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · Armar mi pinta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#f6f4ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0a1a" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <header class="barra">
+      <div>
+        <h1>Armar mi pinta</h1>
+        <p class="sub" id="sub">Elige una prenda de cada parte y al final te digo qué tal quedó.</p>
+      </div>
+    </header>
+
+    <!-- avance: un punto por paso -->
+    <ol class="pasos" id="pasos" aria-label="Pasos"></ol>
+
+    <!-- lo que llevas elegido -->
+    <section class="tarjeta pinta-mini" id="llevas" hidden>
+      <p class="etiqueta-campo">Llevas</p>
+      <div class="fotos-outfit" id="llevas-fotos"></div>
+    </section>
+
+    <!-- paso actual -->
+    <section class="tarjeta" id="paso" aria-live="polite">
+      <p class="cargando">Cargando tu armario…</p>
+    </section>
+
+    <!-- resumen final -->
+    <section id="resumen" hidden>
+      <article class="tarjeta">
+        <h2>Tu pinta</h2>
+        <div class="fotos-outfit pinta-final" id="final-fotos"></div>
+        <ul class="analisis" id="analisis"></ul>
+      </article>
+      <article class="tarjeta">
+        <h2>Lo que dice la IA</h2>
+        <div class="opinion-ia" id="opinion" aria-live="polite"></div>
+      </article>
+      <div class="fila acciones" id="acciones-final">
+        <button type="button" class="primario" id="btn-poner">Me la pongo hoy</button>
+        <button type="button" class="secundario" id="btn-favorita">☆ Guardar como favorita</button>
+        <button type="button" class="secundario" id="btn-cambiar">Cambiar algo</button>
+        <button type="button" class="enlace" id="btn-reiniciar">Empezar de nuevo</button>
+      </div>
+      <p class="msg" id="msg-final" hidden></p>
+    </section>
+  </main>
+  <script type="module" src="./armar.js"></script>
+</body>
+</html>

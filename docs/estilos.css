@@ -367,3 +367,34 @@ body.pagina-chat { padding-bottom: 0; }
   font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .cerrar-dlg:hover { color: var(--texto); background: var(--borde); }
 .cerrar-dlg:focus-visible { outline: 2px solid var(--a1); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ Armar mi pinta */
+.pasos { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; }
+.pasos li { flex: 1 0 auto; }
+.pasos button { width: 100%; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta);
+  color: var(--suave); font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pasos button.hecho { color: var(--texto); }
+.pasos button.hecho::before { content: '✓ '; color: var(--a1); }
+.pasos button[aria-current="step"] { background: var(--degradado); color: #fff; border-color: transparent; }
+.pasos button:disabled { opacity: .45; cursor: default; }
+.pinta-mini { padding: 12px 14px; }
+.pinta-mini .fotos-outfit { grid-template-columns: repeat(auto-fill, minmax(56px, 72px)); }
+.grilla-armar { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.opcion-prenda { position: relative; padding: 6px; border-radius: 16px; border: 2px solid transparent; background: var(--fondo);
+  cursor: pointer; text-align: left; color: var(--texto); }
+.opcion-prenda figure { margin: 0; }
+.opcion-prenda img, .opcion-prenda .sin-imagen-mini { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; display: grid; place-items: center; }
+.opcion-prenda figcaption { font-size: .8rem; margin-top: 6px; line-height: 1.25; }
+.opcion-prenda:hover { border-color: var(--borde); }
+.opcion-prenda[aria-pressed="true"] { border-color: var(--a1); box-shadow: var(--sombra-fuerte); }
+.opcion-prenda[aria-pressed="true"]::after { content: '✓'; position: absolute; top: 10px; right: 10px; width: 26px; height: 26px;
+  display: grid; place-items: center; border-radius: 50%; background: var(--a1); color: #fff; font-weight: 700; }
+.opcion-prenda .sugerida { position: absolute; top: 10px; left: 10px; padding: 3px 8px; border-radius: 999px; font-size: .7rem;
+  font-weight: 700; background: var(--tarjeta-solida); color: var(--a1); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.pinta-final { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.pinta-final figure { position: relative; }
+.pinta-final .capa { display: block; font-size: .7rem; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.analisis { margin: 14px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: .92rem; }
+.opinion-ia p { margin: 0 0 8px; }
+.opinion-ia.cargando { color: var(--suave); }
+#resumen .acciones { flex-wrap: wrap; margin-top: 4px; }

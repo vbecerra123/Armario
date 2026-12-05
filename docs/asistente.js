@@ -1,3 +1,4 @@
+import { markdown } from './lib/markdown.js'
 import { supabase, $, montarNav, leerPrefs } from './app.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
@@ -241,25 +242,6 @@ function ampliar(url, nombre) {
 }
 
 /** Markdown mínimo y seguro: párrafos, viñetas, listas numeradas y **negritas**. */
-function markdown(texto) {
-  const escapar = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-  const enLinea = (s) => escapar(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|\W)\*(?!\s)(.+?)\*(?=\W|$)/g, '$1<em>$2</em>')
-  let html = '', lista = null
-  const cerrar = () => { if (lista) { html += `</${lista}>`; lista = null } }
-  for (const linea of texto.split('\n')) {
-    const vineta = linea.match(/^\s*[-*•]\s+(.*)/), numero = linea.match(/^\s*\d+[.)]\s+(.*)/)
-    if (vineta || numero) {
-      const tipo = vineta ? 'ul' : 'ol'
-      if (lista !== tipo) { cerrar(); html += `<${tipo}>`; lista = tipo }
-      html += `<li>${enLinea((vineta ?? numero)[1])}</li>`
-    } else if (linea.trim()) {
-      cerrar()
-      html += `<p>${enLinea(linea.replace(/^#+\s*/, ''))}</p>`
-    } else cerrar()
-  }
-  cerrar()
-  return html
-}
 
 /** Devuelve el foco al campo solo con mouse/teclado: en el celular abriría el teclado encima de la respuesta. */
 function enfocar() { if (matchMedia('(pointer: fine)').matches) entrada.focus() }

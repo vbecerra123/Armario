@@ -212,6 +212,10 @@ erDiagram
   DIAS |o--o{ USOS : ocurre_en
 ```
 
+### 13. Armar mi pinta (web)
+
+La sección **Armar** (`docs/armar.html`) guía paso a paso: arriba (o vestido/enterizo), abajo, abrigo, zapatos y accesorios. En cada paso salen primero, marcadas con "✨ Combina", las prendas que mejor van con lo que ya elegiste, según la armonía de color y la formalidad del motor. Al final muestra la pinta completa con un análisis inmediato (colores, estampados, formalidad, clima de hoy y lluvia) y la opinión del asistente de IA, que cuenta como 1 mensaje del tope diario. Se puede guardar con **Me la pongo hoy** (queda en el historial y suma usos) o como favorita.
+
 ## Seguridad y límites
 
 - **Datos:** todas las tablas tienen RLS: cada persona solo ve y cambia lo suyo. Las fotos van en un bucket privado, en la carpeta de cada persona, y se ven con enlaces que vencen en 1 hora.
