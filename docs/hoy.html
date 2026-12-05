@@ -53,7 +53,7 @@
   </main>
 
   <dialog id="dlg-motivo" aria-labelledby="motivo-titulo">
-    <button type="button" class="cerrar-dlg" aria-label="Cerrar">×</button>
+    <button type="button" class="cerrar-dlg" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button>
     <h2 id="motivo-titulo">¿Qué no te gustó?</h2>
     <div class="chips" id="chips-motivo"></div>
     <input id="motivo-otro" name="motivo" autocomplete="off" aria-label="Otro motivo" placeholder="Otro motivo (opcional)…">

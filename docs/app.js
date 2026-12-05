@@ -172,9 +172,3 @@ export function traducir(m = '') {
   if (/password/i.test(m) && /least/i.test(m)) return 'La contraseña es muy corta.'
   return m || 'Algo salió mal. Intenta de nuevo.'
 }
-
-// Botón × de las ventanas (dialog): cierra la ventana en la que está, igual que "Cancelar" o la tecla Esc.
-document.addEventListener('click', (e) => {
-  const boton = e.target.closest?.('.cerrar-dlg')
-  if (boton) boton.closest('dialog')?.close()
-})

@@ -31,7 +31,7 @@
 
   <dialog id="dlg" aria-labelledby="dlg-titulo">
     <form id="form" method="dialog" novalidate>
-      <button type="button" class="cerrar-dlg" aria-label="Cerrar">×</button>
+      <button type="button" class="cerrar-dlg" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button>
       <h2 id="dlg-titulo">Agregar prenda</h2>
 
       <div class="foto-campo">
