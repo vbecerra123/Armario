@@ -1,0 +1,20 @@
+*.iml
+.gradle/
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+.DS_Store
+.kotlin/
+
+# Datos locales y secretos: nunca a Git
+local.properties
+*.jks
+*.keystore
+
+# Android Studio: se comparte solo lo que recomienda Android Studio
+.idea/*
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+!.idea/runConfigurations/

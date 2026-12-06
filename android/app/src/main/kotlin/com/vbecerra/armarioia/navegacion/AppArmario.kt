@@ -1,0 +1,115 @@
+package com.vbecerra.armarioia.navegacion
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.vbecerra.armarioia.R
+import com.vbecerra.armarioia.ui.componentes.LogoMarca
+import com.vbecerra.armarioia.ui.pantallas.PantallaPendiente
+import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
+
+/** Raíz de la app: cabecera, contenido según la pila de navegación y barra de pestañas. */
+@Composable
+fun AppArmario() {
+    val pila = rememberNavBackStack(Hoy)
+
+    MarcoApp(
+        seccionActual = Navegacion.seccionActual(pila),
+        onSeccion = { seccion ->
+            val nueva = Navegacion.pilaPara(seccion)
+            if (pila.toList() != nueva) {
+                pila.addAll(nueva)                      // primero se agrega, para que la pila nunca quede vacía
+                repeat(pila.size - nueva.size) { pila.removeAt(0) }
+            }
+        },
+        onAsistente = { if (pila.lastOrNull() != Asistente) pila.add(Asistente) },
+    ) { modifier ->
+        NavDisplay(
+            backStack = pila,
+            onBack = { pila.removeLastOrNull() },
+            modifier = modifier,
+            entryProvider = entryProvider {
+                entry<Hoy> { PantallaPendiente("Hoy", fase = 5) }
+                entry<Calendario> { PantallaPendiente("Calendario", fase = 7) }
+                entry<Armar> { PantallaPendiente("Armar mi pinta", fase = 6) }
+                entry<MiArmario> { PantallaPendiente("Mi armario", fase = 3) }
+                entry<Ajustes> { PantallaPendiente("Ajustes", fase = 8) }
+                entry<Asistente> { PantallaPendiente("Asistente", fase = 8) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MarcoApp(
+    seccionActual: Seccion,
+    onSeccion: (Seccion) -> Unit,
+    onAsistente: () -> Unit,
+    contenido: @Composable (Modifier) -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { LogoMarca() },
+                actions = {
+                    IconButton(onClick = onAsistente) {
+                        Icon(painterResource(R.drawable.ic_asistente), contentDescription = "Asistente")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                Seccion.entries.forEach { seccion ->
+                    NavigationBarItem(
+                        selected = seccion == seccionActual,
+                        onClick = { onSeccion(seccion) },
+                        icon = { Icon(painterResource(seccion.icono), contentDescription = null) },
+                        label = { Text(seccion.nombre, maxLines = 1) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
+                }
+            }
+        },
+    ) { relleno ->
+        contenido(Modifier.fillMaxSize().padding(relleno))
+    }
+}
+
+@Preview(name = "Claro", showSystemUi = true)
+@Preview(name = "Oscuro", showSystemUi = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MarcoAppPreview() {
+    ArmarioIATheme {
+        MarcoApp(seccionActual = Seccion.ARMARIO, onSeccion = {}, onAsistente = {}) { modifier ->
+            PantallaPendiente("Mi armario", fase = 3, modifier = modifier)
+        }
+    }
+}
