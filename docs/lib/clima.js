@@ -1,4 +1,4 @@
-// GENERADO desde supabase/functions/mcp/clima.ts — no editar aquí (ver README).
+// GENERADO desde supabase/functions/_shared/clima.ts — no editar aquí (ver README).
 const HORAS = { ma\u00F1ana: [6, 12], tarde: [12, 18], noche: [18, 24] };
 async function geocodificar(ciudad) {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(ciudad)}&count=1&language=es&format=json`;

@@ -1,6 +1,6 @@
 // Pruebas del motor y del clima. Ejecutar: deno test supabase/functions/mcp/pruebas_test.ts
-import { generarCombinaciones, type Prenda } from './motor.ts'
-import { pronostico } from './clima.ts'
+import { generarCombinaciones, type Prenda } from '../_shared/motor.ts'
+import { pronostico } from '../_shared/clima.ts'
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg)

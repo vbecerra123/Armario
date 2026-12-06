@@ -80,6 +80,33 @@ npx supabase functions deploy mcp --no-verify-jwt
 ```
 La URL del servidor es `https://TU_PROJECT_REF.supabase.co/functions/v1/mcp`.
 
+#### Código compartido (`supabase/functions/_shared/`)
+Las reglas de outfits viven en un solo lugar y las usan la web, el conector MCP y la app Android:
+
+| Archivo | Qué tiene |
+|---|---|
+| `motor.ts` | `generarCombinaciones`, `armonia`, `abrigoNecesario`, `aprenderEstilo`, `gustoPinta` |
+| `clima.ts` | `geocodificar`, `pronostico` (Open-Meteo, sin llave) |
+| `estilo.ts` | `pesoPinta`, `cargarEstilo` (igual que `docs/lib/estilo.js`) |
+| `planes.ts` | `PLANES` (igual que `docs/lib/calendario.js`), ajuste por ánimo y clima de referencia (igual que `docs/hoy.js`) |
+
+En `_shared` solo se permiten imports relativos o `npm:` con versión exacta. Pruebas: `npx -y deno@2.9.6 test --allow-net supabase/functions/_shared supabase/functions/mcp`.
+
+`docs/lib/motor.js` y `docs/lib/clima.js` **se generan** desde `_shared` (no se editan a mano). Después de cambiar `motor.ts` o `clima.ts`, corre desde la raíz del repositorio:
+
+```powershell
+foreach ($m in "motor","clima") { npx -y esbuild@0.25.10 "supabase/functions/_shared/$m.ts" --format=esm --target=es2020 "--banner:js=// GENERADO desde supabase/functions/_shared/$m.ts — no editar aquí (ver README)." --outfile="docs/lib/$m.js" --log-level=warning }
+```
+
+Y vuelve a desplegar las funciones que lo usan (`mcp` y `sugerir`).
+
+#### Función `sugerir` (app Android)
+Arma las sugerencias de la pantalla Hoy en el servidor, con las mismas reglas que la web. Recibe `{ solo_clima?, fecha?, animo?, plan?, ocasion?, formalidad?, sale_de_noche?, ciudad_destino?, evitar_ids?, incluir_prenda_id?, cantidad? }` y devuelve `{ dia, clima, condiciones, candidatos }` (o solo `{ clima }` con `solo_clima: true`). Exige sesión y respeta RLS.
+
+```bash
+npx supabase functions deploy sugerir --no-verify-jwt
+```
+
 ### 6. Probar
 1. Abre tu web, crea tu cuenta y entra. Te mostrará la URL del conector.
 2. En **claude.ai** (en la web o en la app de escritorio): **Configuración › Conectores › Agregar conector personalizado**. Ponle de nombre *Armario* y pega la URL.
@@ -220,7 +247,7 @@ La sección **Armar** (`docs/armar.html`) guía paso a paso: arriba (o vestido/e
 
 ### 14. Estilo aprendido (sin IA externa)
 
-La app aprende de tus pintas (`aprenderEstilo` y `gustoPinta` en `motor.ts`, y `docs/lib/estilo.js` en la web). Cada pinta pesa así:
+La app aprende de tus pintas (`aprenderEstilo` y `gustoPinta` en `supabase/functions/_shared/motor.ts`, `pesoPinta` y `cargarEstilo` en `_shared/estilo.ts`, y `docs/lib/estilo.js` en la web). Cada pinta pesa así:
 
 | Señal | Peso |
 |---|---|
@@ -234,6 +261,7 @@ Con esos pesos acumula qué pares de colores y de prendas te gustan, y tu formal
 - **Hoy**: las sugerencias suben las parecidas a lo que te gusta y muestran la razón "va con tu estilo".
 - **Armar**: las prendas se ordenan también por tu estilo, y el análisis avisa si la pinta se parece a lo que eliges o es distinta. El resumen va además a la IA.
 - **Conector MCP**: `generar_combinaciones` lo usa igual.
+- **App Android**: la función `sugerir` lo usa igual.
 
 Sin historial no cambia nada, y solo cuentan las reglas. Todo corre en el navegador o en la función, sin servicios extra.
 

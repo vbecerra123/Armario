@@ -8,8 +8,9 @@ import { pipeline } from '@supabase/middleware'
 import { withOAuthProtectedResource, withSupabase } from '@supabase/server'
 import { z } from 'zod'
 
-import { geocodificar, pronostico, type Clima } from './clima.ts'
-import { aprenderEstilo, generarCombinaciones, type Estilo, type Prenda } from './motor.ts'
+import { geocodificar, pronostico, type Clima } from '../_shared/clima.ts'
+import { cargarEstilo as cargarEstiloCompartido } from '../_shared/estilo.ts'
+import { generarCombinaciones, type Estilo, type Prenda } from '../_shared/motor.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -322,18 +323,9 @@ function construirServidor(supabase: Db, userId: string) {
     return ok({ condiciones: { temperatura, prob_lluvia, ocasion: p.ocasion, formalidad: p.formalidad }, candidatos })
   })
 
-  /** Estilo aprendido de sus pintas (mismos pesos que docs/lib/estilo.js). Si falla, solo reglas. */
+  /** Estilo aprendido de sus pintas (_shared/estilo.ts, mismos pesos que docs/lib/estilo.js). Si falla, solo reglas. */
   async function cargarEstilo(): Promise<Estilo | undefined> {
-    const { data, error } = await supabase.from('outfits')
-      .select('favorito, origen, outfit_prendas(prendas(id, colores, formalidad)), usos(id), sugerencias(estado)')
-      .order('creado', { ascending: false }).limit(300)
-    if (error || !data) return undefined
-    type Fila = { favorito: boolean; origen: string; outfit_prendas: { prendas: { id: string; colores: string[]; formalidad: number } | null }[]; usos: unknown[]; sugerencias: { estado: string }[] }
-    return aprenderEstilo((data as unknown as Fila[]).map((o) => ({
-      prendas: (o.outfit_prendas ?? []).map((op) => op.prendas).filter((x): x is NonNullable<typeof x> => !!x),
-      peso: Math.min(o.usos?.length ?? 0, 3) + (o.favorito ? 1.5 : 0) + (o.origen === 'manual' ? 0.5 : 0) -
-        (o.sugerencias ?? []).filter((s) => s.estado === 'rechazada').length * 1.5,
-    })))
+    return (await cargarEstiloCompartido(supabase)) ?? undefined
   }
 
   async function crearOutfit(prendaIds: string[], nombre: string, origen: 'ia' | 'manual') {

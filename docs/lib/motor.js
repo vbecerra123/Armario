@@ -1,4 +1,4 @@
-// GENERADO desde supabase/functions/mcp/motor.ts — no editar aquí (ver README).
+// GENERADO desde supabase/functions/_shared/motor.ts — no editar aquí (ver README).
 const NEUTROS = /* @__PURE__ */ new Set([
   "negro",
   "blanco",

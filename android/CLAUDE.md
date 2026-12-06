@@ -113,7 +113,7 @@ Todas reciben `Authorization: Bearer <token de la persona>`. Si fallan, responde
 **Tiempos de espera.** El cliente HTTP de la app debe esperar hasta 150 s en `analizar-prenda`, `planchar-prenda`, `vestir-pinta` y `asistente`. Configura el `HttpTimeout` de Ktor para esas llamadas; el valor por defecto es mucho menor. Cuando la función responde que se llegó al tope, muestra un mensaje claro en español.
 
 ### Motor y clima
-`Armario/supabase/functions/mcp/motor.ts` (`generarCombinaciones`, `armonia`, `abrigoNecesario`, `aprenderEstilo`, `gustoPinta`) y `clima.ts` (`geocodificar`, `pronostico`). Son TypeScript puro. El clima usa Open-Meteo, que es gratis y no pide llave. `docs/lib/motor.js` y `docs/lib/clima.js` se **generan** a partir de esos archivos con esbuild.
+`Armario/supabase/functions/_shared/motor.ts` (`generarCombinaciones`, `armonia`, `abrigoNecesario`, `aprenderEstilo`, `gustoPinta`) y `clima.ts` (`geocodificar`, `pronostico`), más `estilo.ts` y `planes.ts` (Fase 2). Son TypeScript puro. El clima usa Open-Meteo, que es gratis y no pide llave. `docs/lib/motor.js` y `docs/lib/clima.js` se **generan** a partir de esos archivos con esbuild (comando en el README, sección "Código compartido").
 
 ---
 
