@@ -22,13 +22,30 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.vbecerra.armarioia.R
+import com.vbecerra.armarioia.datos.EstadoSesion
 import com.vbecerra.armarioia.ui.componentes.LogoMarca
+import com.vbecerra.armarioia.ui.login.PantallaLogin
+import com.vbecerra.armarioia.ui.pantallas.PantallaAjustesTemporal
 import com.vbecerra.armarioia.ui.pantallas.PantallaPendiente
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
 
-/** Raíz de la app: cabecera, contenido según la pila de navegación y barra de pestañas. */
+/**
+ * Raíz de la app según la sesión: login si no hay sesión, la app si la hay.
+ * Mientras carga, no se dibuja nada: la pantalla de inicio del sistema sigue visible (ver MainActivity).
+ */
 @Composable
-fun AppArmario() {
+fun RaizApp(estado: EstadoSesion, onSalir: () -> Unit) {
+    when (estado) {
+        EstadoSesion.Cargando -> Unit
+        EstadoSesion.Fuera -> PantallaLogin()
+        // La pila de navegación vive dentro de esta rama: al salir y volver a entrar se empieza en Hoy.
+        is EstadoSesion.Dentro -> AppArmario(correo = estado.correo, onSalir = onSalir)
+    }
+}
+
+/** La app con sesión: cabecera, contenido según la pila de navegación y barra de pestañas. */
+@Composable
+fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
     val pila = rememberNavBackStack(Hoy)
 
     MarcoApp(
@@ -51,7 +68,7 @@ fun AppArmario() {
                 entry<Calendario> { PantallaPendiente("Calendario", fase = 7) }
                 entry<Armar> { PantallaPendiente("Armar mi pinta", fase = 6) }
                 entry<MiArmario> { PantallaPendiente("Mi armario", fase = 3) }
-                entry<Ajustes> { PantallaPendiente("Ajustes", fase = 8) }
+                entry<Ajustes> { PantallaAjustesTemporal(correo = correo, onSalir = onSalir) }
                 entry<Asistente> { PantallaPendiente("Asistente", fase = 8) }
             },
         )

@@ -99,4 +99,12 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Pantalla de inicio mientras carga la sesión
+  implementation(libs.androidx.core.splashscreen)
+
+  // Supabase (la sesión se guarda sola en el teléfono) + motor HTTP de Ktor
+  implementation(platform(libs.supabase.bom))
+  implementation(libs.supabase.auth)
+  implementation(libs.ktor.client.okhttp)
 }

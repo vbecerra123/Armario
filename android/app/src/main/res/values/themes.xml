@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.ArmarioIA" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ArmarioIA" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+    </style>
+
+    <!-- Pantalla de inicio: se queda mientras se carga la sesión guardada (sin parpadeo del login). -->
+    <style name="Theme.ArmarioIA.Inicio" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/morado_marca</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.ArmarioIA</item>
+    </style>
 </resources>

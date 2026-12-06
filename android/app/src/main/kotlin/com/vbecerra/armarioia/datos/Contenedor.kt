@@ -1,0 +1,26 @@
+package com.vbecerra.armarioia.datos
+
+import com.vbecerra.armarioia.BuildConfig
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.createSupabaseClient
+
+/** Dirección de la web: allí se pone la nueva contraseña y se confirma el correo (la app no usa enlaces profundos). */
+const val URL_WEB = "https://vbecerra123.github.io/Armario/"
+
+/** Dependencias de la app, creadas una sola vez en [com.vbecerra.armarioia.ArmarioApp]. */
+class Contenedor {
+    val supabase: SupabaseClient = createSupabaseClient(
+        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    ) {
+        install(Auth) {
+            // Valores por defecto, explícitos a propósito: la sesión se guarda en el teléfono,
+            // se carga sola al abrir la app y el token se renueva solo.
+            autoLoadFromStorage = true
+            alwaysAutoRefresh = true
+        }
+    }
+
+    val sesion: Sesion = SesionSupabase(supabase)
+}
