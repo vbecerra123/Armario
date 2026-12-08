@@ -7,13 +7,20 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vbecerra.armarioia.ArmarioApp
+import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.datos.Categoria
 import com.vbecerra.armarioia.datos.DatosPrenda
+import com.vbecerra.armarioia.datos.MejoradorFotos
 import com.vbecerra.armarioia.datos.Ocasion
+import com.vbecerra.armarioia.datos.PreferenciasFoto
 import com.vbecerra.armarioia.datos.ProcesadorFotos
 import com.vbecerra.armarioia.datos.ReglasArmario
 import com.vbecerra.armarioia.datos.RepositorioArmario
+import com.vbecerra.armarioia.datos.ResultadoMejora
+import com.vbecerra.armarioia.datos.ServicioIA
+import com.vbecerra.armarioia.datos.SugerenciaIA
 import com.vbecerra.armarioia.datos.traducir
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +29,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Foto elegida y ya preparada (JPEG). `version` cambia con cada foto, para refrescar la vista. */
+/** Foto en memoria (JPEG). `version` cambia con cada foto, para refrescar la vista. */
 class FotoNueva(val jpeg: ByteArray, val version: Long = System.nanoTime())
+
+/** Operaciones de fotos que necesita el formulario (interfaz para probarlo sin Android). */
+interface FotosPrenda {
+    /** Foto de la cámara o la galería → JPEG de máx. 1280 px. */
+    suspend fun desdeUri(uri: Uri): ByteArray
+    /** JPEG → JPEG más pequeño (768 px para la IA, 1024 y 500 px para planchar). */
+    suspend fun reducir(jpeg: ByteArray, lado: Int): ByteArray
+    /** Foto de catálogo: sin fondo, centrada sobre crema y con el color corregido. */
+    suspend fun mejorar(jpeg: ByteArray): ResultadoMejora
+}
 
 data class EstadoPrenda(
     val cargando: Boolean = true,
@@ -44,11 +61,23 @@ data class EstadoPrenda(
     val ocasionIds: Set<Int> = emptySet(),
     val estado: String = "disponible",
     val notas: String = "",
-    // foto
+    // foto guardada
     val fotoPath: String? = null,
     val fotoUrl: String? = null,
-    val fotoNueva: FotoNueva? = null,
+    // foto en edición: la original (elegida, o la guardada si se mejora) y la mejorada/planchada
+    val fotoOriginal: FotoNueva? = null,
+    val origenGuardado: Boolean = false,
+    val fotoMejorada: FotoNueva? = null,
+    val usarMejorada: Boolean = true,
+    val autoMejorar: Boolean = true,
     val preparandoFoto: Boolean = false,
+    val mejorando: Boolean = false,
+    val planchando: Boolean = false,
+    val estadoFoto: String? = null,
+    // "Llenar datos con IA"
+    val analizando: Boolean = false,
+    val estadoIA: String? = null,
+    val iaOk: Boolean = false,
     // envío
     val guardando: Boolean = false,
     val eliminando: Boolean = false,
@@ -57,19 +86,57 @@ data class EstadoPrenda(
 ) {
     val titulo get() = if (esNueva) "Agregar prenda" else "Editar prenda"
     val ocupado get() = guardando || eliminando
+    val trabajandoFoto get() = preparandoFoto || mejorando || planchando
+    /** Hay Antes/Después para elegir. */
+    val comparar get() = fotoOriginal != null && fotoMejorada != null
+    val hayFoto get() = fotoOriginal != null || fotoPath != null
+
+    /** Lo que se sube al guardar (null = no cambiar la foto), igual que elegirVersion() en docs/armario.js. */
+    val fotoParaGuardar: ByteArray?
+        get() = when {
+            usarMejorada && fotoMejorada != null -> fotoMejorada.jpeg
+            origenGuardado -> null // "original" es la que ya estaba guardada
+            else -> fotoOriginal?.jpeg
+        }
+}
+
+/** Lógica pura del formulario con IA (probada con pruebas unitarias). */
+object ReglasIA {
+    /** aplicarSugerencia() de docs/armario.js: el nombre solo si estaba vacío; lo demás se reemplaza. */
+    fun aplicar(e: EstadoPrenda, s: SugerenciaIA): EstadoPrenda = e.copy(
+        nombre = e.nombre.ifBlank { s.nombreSugerido },
+        categoriaId = if (e.categorias.isEmpty() || e.categorias.any { it.id == s.categoriaId }) s.categoriaId else e.categoriaId,
+        colores = s.colores.map { it.lowercase(Locale.ROOT) }.distinct().ifEmpty { e.colores },
+        estampado = if (s.estampado in Catalogos.ESTAMPADOS) s.estampado else e.estampado,
+        formalidad = s.formalidad.coerceIn(1, 5),
+        calidez = s.calidez.coerceIn(1, 5),
+        aptaLluvia = s.aptaLluvia,
+        ocasionIds = s.ocasiones.map { it.id }.toSet(),
+    )
+
+    fun textoListo(s: SugerenciaIA): String =
+        "✨ La IA llenó los datos${if (s.confianza < 0.6) " (no está muy segura)" else ""}: " +
+            "${s.categoria} · ${s.colores.joinToString(", ")} · ${s.estampado}. Revísalos abajo antes de guardar."
 }
 
 class PrendaViewModel(
     private val repo: RepositorioArmario,
     private val prendaId: String?,
-    private val prepararFoto: suspend (Uri) -> ByteArray,
+    private val fotos: FotosPrenda,
+    private val ia: ServicioIA,
+    private val preferencias: PreferenciasFoto,
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow(EstadoPrenda(esNueva = prendaId == null))
     val estado: StateFlow<EstadoPrenda> = _estado.asStateFlow()
+
     private var trabajoFoto: Job? = null
+    private var trabajoMejora: Job? = null
+    private var trabajoPlancha: Job? = null
+    private var trabajoIA: Job? = null
 
     init {
+        viewModelScope.launch { preferencias.autoMejorar.collect { v -> _estado.update { it.copy(autoMejorar = v) } } }
         viewModelScope.launch {
             try {
                 val categorias = repo.categorias()
@@ -117,14 +184,26 @@ class PrendaViewModel(
     fun estadoPrenda(v: String) = cambiar { it.copy(estado = v) }
     fun notas(v: String) = cambiar { it.copy(notas = v.take(300)) }
 
-    /** Foto de la cámara o la galería: se reduce y se pasa a JPEG fuera del hilo principal. */
+    fun cambiarAutoMejorar(v: Boolean) {
+        _estado.update { it.copy(autoMejorar = v) }
+        viewModelScope.launch { preferencias.cambiarAutoMejorar(v) }
+    }
+
+    /** Antes/Después: qué versión se guarda. */
+    fun usarVersion(mejorada: Boolean) = _estado.update { it.copy(usarMejorada = mejorada) }
+
+    // ------------------------------------------------------------------ foto
+    /** Foto nueva (cámara o galería): se prepara, y si la prenda es nueva se piden los datos a la IA; luego se mejora si está activado. */
     fun usarFoto(uri: Uri) {
-        trabajoFoto?.cancel()
-        _estado.update { it.copy(preparandoFoto = true, aviso = null) }
+        listOf(trabajoFoto, trabajoMejora, trabajoPlancha, trabajoIA).forEach { it?.cancel() }
+        _estado.update {
+            it.copy(fotoOriginal = null, fotoMejorada = null, origenGuardado = false, usarMejorada = true,
+                preparandoFoto = true, mejorando = false, planchando = false, analizando = false,
+                estadoFoto = null, estadoIA = null, iaOk = false, aviso = null)
+        }
         trabajoFoto = viewModelScope.launch {
-            try {
-                val jpeg = prepararFoto(uri)
-                _estado.update { it.copy(fotoNueva = FotoNueva(jpeg), preparandoFoto = false) }
+            val jpeg = try {
+                fotos.desdeUri(uri)
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
@@ -132,14 +211,95 @@ class PrendaViewModel(
                     it.copy(preparandoFoto = false,
                         aviso = "No pude leer esa imagen. Usa una foto JPG o PNG, o tómala con \"Tomar foto\".")
                 }
+                return@launch
+            }
+            _estado.update { it.copy(fotoOriginal = FotoNueva(jpeg), usarMejorada = false, preparandoFoto = false) }
+            if (_estado.value.esNueva) rellenarConIA() // prenda nueva: sugerir los datos de una vez
+            if (_estado.value.autoMejorar) mejorarFoto()
+        }
+    }
+
+    /** Si se va a mejorar, planchar o analizar la foto ya guardada, primero se descarga. */
+    private suspend fun asegurarOriginal(): ByteArray? {
+        _estado.value.fotoOriginal?.let { return it.jpeg }
+        val url = _estado.value.fotoUrl ?: return null
+        val bytes = ia.descargar(url)
+        _estado.update { it.copy(fotoOriginal = FotoNueva(bytes), origenGuardado = true, usarMejorada = false) }
+        return bytes
+    }
+
+    /** "✨ Mejorar foto": foto de catálogo en el teléfono (ML Kit + color). Mientras tanto, Guardar queda deshabilitado. */
+    fun mejorarFoto() {
+        if (_estado.value.mejorando || _estado.value.planchando) return
+        _estado.update { it.copy(mejorando = true, estadoFoto = "Quitando el fondo…") }
+        trabajoMejora = viewModelScope.launch {
+            try {
+                val original = asegurarOriginal() ?: return@launch _estado.update { it.copy(mejorando = false, estadoFoto = null) }
+                val r = fotos.mejorar(original)
+                val segundos = String.format(Locale.ROOT, "%.1f", r.ms / 1000.0).replace('.', ',')
+                _estado.update {
+                    it.copy(fotoMejorada = FotoNueva(r.jpeg), usarMejorada = true, mejorando = false,
+                        estadoFoto = r.aviso ?: "Listo ($segundos s). Elige cuál guardar.")
+                }
+            } catch (c: CancellationException) {
+                _estado.update { it.copy(mejorando = false) }
+                throw c
+            } catch (e: Exception) {
+                _estado.update { it.copy(mejorando = false, estadoFoto = "No pude mejorar la foto. Puedes guardar la original.") }
             }
         }
     }
 
+    /** "👔 Planchar con IA" (planchar-prenda). Queda como "Después"; la original sigue disponible en "Antes". */
+    fun plancharConIA() {
+        if (_estado.value.mejorando) return _estado.update { it.copy(aviso = "Espera a que termine de mejorar la foto.") }
+        if (_estado.value.planchando) return
+        _estado.update { it.copy(planchando = true, estadoFoto = "👔 Planchando la prenda con IA… (puede tardar hasta un minuto)") }
+        trabajoPlancha = viewModelScope.launch {
+            try {
+                val original = asegurarOriginal() ?: return@launch _estado.update { it.copy(planchando = false, estadoFoto = null) }
+                val grande = fotos.reducir(original, 1024)
+                val pequena = fotos.reducir(original, 500)
+                val resultado = fotos.reducir(ia.planchar(grande, pequena), ProcesadorFotos.LADO_MAX)
+                _estado.update {
+                    it.copy(fotoMejorada = FotoNueva(resultado), usarMejorada = true, planchando = false,
+                        estadoFoto = "👔 Lista. Revisa que sea tu misma prenda (colores, logos, estampado) y elige cuál guardar.")
+                }
+            } catch (c: CancellationException) {
+                _estado.update { it.copy(planchando = false) }
+                throw c
+            } catch (e: Exception) {
+                _estado.update { it.copy(planchando = false, estadoFoto = e.message ?: "La IA no pudo planchar la foto. Intenta de nuevo.") }
+            }
+        }
+    }
+
+    /** "🪄 Llenar datos con IA" (analizar-prenda): precarga el formulario. No guarda nada hasta Guardar. */
+    fun rellenarConIA() {
+        if (_estado.value.analizando) return
+        _estado.update { it.copy(analizando = true, estadoIA = "Mirando la prenda…", iaOk = false) }
+        trabajoIA = viewModelScope.launch {
+            try {
+                val fuente = asegurarOriginal() ?: return@launch _estado.update { it.copy(analizando = false, estadoIA = null) }
+                val s = ia.analizar(fotos.reducir(fuente, 768))
+                _estado.update { ReglasIA.aplicar(it, s).copy(analizando = false, estadoIA = ReglasIA.textoListo(s), iaOk = true) }
+            } catch (c: CancellationException) {
+                _estado.update { it.copy(analizando = false) }
+                throw c
+            } catch (e: Exception) {
+                _estado.update {
+                    it.copy(analizando = false, iaOk = false,
+                        estadoIA = e.message ?: "La IA no pudo analizar la foto. Llena los datos a mano.")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ guardar / eliminar
     fun guardar() {
         val e = _estado.value
         if (e.ocupado || e.cargando) return
-        if (e.preparandoFoto) return _estado.update { it.copy(aviso = "Espera a que termine de preparar la foto.") }
+        if (e.trabajandoFoto) return _estado.update { it.copy(aviso = "Espera a que termine de preparar la foto.") }
         ReglasArmario.validar(e.nombre, e.categoriaId, e.colores)?.let { msg -> return _estado.update { it.copy(aviso = msg) } }
 
         _estado.update { it.copy(guardando = true, aviso = null) }
@@ -153,7 +313,7 @@ class PrendaViewModel(
                         formalidad = e.formalidad, calidez = e.calidez, aptaLluvia = e.aptaLluvia, favorita = e.favorita,
                         estado = e.estado, notas = e.notas.trim().ifEmpty { null }, ocasionIds = e.ocasionIds,
                     ),
-                    fotoJpeg = e.fotoNueva?.jpeg,
+                    fotoJpeg = e.fotoParaGuardar,
                 )
                 _estado.update { it.copy(guardando = false, cerrar = true) }
             } catch (c: CancellationException) {
@@ -184,14 +344,17 @@ class PrendaViewModel(
         fun fabrica(prendaId: String?) = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ArmarioApp
-                PrendaViewModel(app.contenedor.armario, prendaId) { uri ->
-                    try {
+                val fotos = object : FotosPrenda {
+                    override suspend fun desdeUri(uri: Uri): ByteArray = try {
                         ProcesadorFotos.prepararJpeg(app, uri)
                     } finally {
                         // La foto de la cámara es temporal: ya no se necesita.
                         if (uri.authority == "${app.packageName}.fotos") runCatching { app.contentResolver.delete(uri, null, null) }
                     }
+                    override suspend fun reducir(jpeg: ByteArray, lado: Int) = ProcesadorFotos.jpegReducido(jpeg, lado)
+                    override suspend fun mejorar(jpeg: ByteArray) = MejoradorFotos.mejorar(jpeg)
                 }
+                PrendaViewModel(app.contenedor.armario, prendaId, fotos, app.contenedor.ia, app.contenedor.preferencias)
             }
         }
     }

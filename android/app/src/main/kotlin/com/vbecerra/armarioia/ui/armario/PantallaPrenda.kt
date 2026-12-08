@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -108,6 +111,11 @@ class AccionesPrenda(
     val notas: (String) -> Unit = {},
     val tomarFoto: () -> Unit = {},
     val elegirFoto: () -> Unit = {},
+    val mejorar: () -> Unit = {},
+    val planchar: () -> Unit = {},
+    val rellenar: () -> Unit = {},
+    val usarVersion: (Boolean) -> Unit = {},
+    val autoMejorar: (Boolean) -> Unit = {},
     val guardar: () -> Unit = {},
     val eliminar: () -> Unit = {},
     val cerrar: () -> Unit = {},
@@ -143,6 +151,8 @@ fun PantallaPrenda(prendaId: String?, onCerrar: () -> Unit) {
                 camara.launch(uri)
             },
             elegirFoto = { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            mejorar = vm::mejorarFoto, planchar = vm::plancharConIA, rellenar = vm::rellenarConIA,
+            usarVersion = vm::usarVersion, autoMejorar = vm::cambiarAutoMejorar,
             guardar = vm::guardar, eliminar = vm::eliminar, cerrar = onCerrar,
         ),
     )
@@ -266,7 +276,7 @@ fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
                 BotonDegradado(
                     texto = if (estado.guardando) "Guardando…" else "Guardar",
                     cargando = estado.guardando,
-                    habilitado = !estado.ocupado && !estado.preparandoFoto,
+                    habilitado = !estado.ocupado && !estado.trabajandoFoto,
                     onClick = acciones.guardar,
                     modifier = Modifier.weight(1f),
                 )
@@ -296,35 +306,72 @@ fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
     }
 }
 
-/** `.foto-campo` de la web: la foto (nueva o guardada) y los botones para tomarla o elegirla. */
+/**
+ * `.foto-campo` de la web: la foto (nueva o guardada) o Antes/Después para elegir cuál guardar,
+ * los botones de IA y los de cámara y galería.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 300.dp)
-                .aspectRatio(3f / 4f, matchHeightConstraintsFirst = true)
-                .align(Alignment.CenterHorizontally)
-                .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                estado.fotoNueva != null -> AsyncImage(
-                    model = estado.fotoNueva.jpeg, contentDescription = "Foto nueva",
-                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
-                )
-                estado.fotoPath != null -> FotoPrenda(
-                    estado.fotoPath, estado.fotoUrl, "Foto guardada", null, "",
-                    Modifier.fillMaxSize(), ContentScale.Fit,
-                )
-                else -> Text("Sin foto", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (estado.comparar) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OpcionFoto("Antes · usar original", estado.fotoOriginal!!, !estado.usarMejorada, Modifier.weight(1f)) {
+                    acciones.usarVersion(false)
+                }
+                OpcionFoto("Después · usar mejorada", estado.fotoMejorada!!, estado.usarMejorada, Modifier.weight(1f)) {
+                    acciones.usarVersion(true)
+                }
             }
-            if (estado.preparandoFoto) CircularProgressIndicator()
+        } else {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .aspectRatio(3f / 4f, matchHeightConstraintsFirst = true)
+                    .align(Alignment.CenterHorizontally)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center,
+            ) {
+                val original = estado.fotoOriginal
+                when {
+                    original != null -> AsyncImage(
+                        model = original.jpeg, contentDescription = "Foto nueva",
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                    )
+                    estado.fotoPath != null -> FotoPrenda(
+                        estado.fotoPath, estado.fotoUrl, "Foto guardada", null, "",
+                        Modifier.fillMaxSize(), ContentScale.Fit,
+                    )
+                    else -> Text("Sin foto", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (estado.trabajandoFoto) CircularProgressIndicator()
+            }
         }
-        if (estado.preparandoFoto) {
-            Text("Preparando la foto…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        val textoFoto = if (estado.preparandoFoto) "Preparando la foto…" else estado.estadoFoto
+        textoFoto?.let { Ayuda(it) }
+
+        if (estado.hayFoto) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val libre = !estado.ocupado && !estado.trabajandoFoto
+                if (!estado.comparar) {
+                    OutlinedButton(onClick = acciones.mejorar, enabled = libre, shape = MaterialTheme.shapes.small) { Text("✨ Mejorar foto") }
+                }
+                OutlinedButton(onClick = acciones.planchar, enabled = libre, shape = MaterialTheme.shapes.small) { Text("👔 Planchar con IA") }
+                OutlinedButton(
+                    onClick = acciones.rellenar, enabled = !estado.ocupado && !estado.analizando && !estado.preparandoFoto,
+                    shape = MaterialTheme.shapes.small,
+                ) { Text("🪄 Llenar datos con IA") }
+            }
         }
+        estado.estadoIA?.let { texto ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (estado.analizando) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Ayuda(texto, color = if (estado.iaOk) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = acciones.tomarFoto, enabled = !estado.ocupado, shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f)) {
                 Text("Tomar foto")
@@ -333,7 +380,47 @@ private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
                 Text("Elegir de la galería")
             }
         }
+        Casilla("Mejorar foto automáticamente", estado.autoMejorar, acciones.autoMejorar)
     }
+}
+
+/** `.opcion-foto` de la web: miniatura 3:4 que se marca con el borde de la marca. */
+@Composable
+private fun OpcionFoto(texto: String, foto: FotoNueva, elegida: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .border(
+                if (elegida) 2.5.dp else 1.dp,
+                if (elegida) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                MaterialTheme.shapes.small,
+            )
+            .clickable(role = Role.RadioButton, onClickLabel = texto, onClick = onClick)
+            .semantics { selected = elegida }
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AsyncImage(
+            model = foto.jpeg, contentDescription = texto, contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.extraSmall),
+        )
+        Text(
+            texto, style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (elegida) FontWeight.Bold else FontWeight.Normal,
+            color = if (elegida) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Ayuda(texto: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(
+        texto, style = MaterialTheme.typography.bodySmall, color = color,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

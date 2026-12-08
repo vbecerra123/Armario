@@ -114,4 +114,10 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.coil.network.okhttp)
   implementation(libs.androidx.exifinterface)
+
+  // Foto de catálogo: ML Kit separa la prenda del fondo (el modelo llega por Google Play services)
+  implementation(libs.mlkit.segmentacion)
+
+  // Preferencias del teléfono ("Mejorar foto automáticamente")
+  implementation(libs.androidx.datastore.preferences)
 }

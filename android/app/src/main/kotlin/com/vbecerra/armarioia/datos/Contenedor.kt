@@ -11,7 +11,7 @@ import io.github.jan.supabase.storage.Storage
 const val URL_WEB = "https://vbecerra123.github.io/Armario/"
 
 /** Dependencias de la app, creadas una sola vez en [com.vbecerra.armarioia.ArmarioApp]. */
-class Contenedor {
+class Contenedor(contexto: android.content.Context) {
     val supabase: SupabaseClient = createSupabaseClient(
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
@@ -27,6 +27,10 @@ class Contenedor {
     }
 
     val armario = RepositorioArmario(supabase)
+
+    val ia: ServicioIA = ClienteIA(supabase)
+
+    val preferencias = Preferencias(contexto.applicationContext)
 
     val sesion: Sesion = SesionSupabase(supabase, alSalir = { armario.limpiar() })
 }

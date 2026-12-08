@@ -32,11 +32,15 @@ object ProcesadorFotos {
     }
 
     /** Lee la foto elegida (galería o cámara) y devuelve el JPEG listo para subir. Corre fuera del hilo principal. */
-    suspend fun prepararJpeg(contexto: Context, uri: Uri, ladoMax: Int = LADO_MAX): ByteArray = withContext(Dispatchers.Default) {
+    suspend fun prepararJpeg(contexto: Context, uri: Uri, ladoMax: Int = LADO_MAX): ByteArray {
         val bytes = withContext(Dispatchers.IO) {
             contexto.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         } ?: throw ErrorArmario("No pude leer esa imagen.")
+        return jpegReducido(bytes, ladoMax)
+    }
 
+    /** Cualquier imagen (JPEG, PNG, WebP) → JPEG de máx. [ladoMax] px, respetando la orientación EXIF. */
+    suspend fun jpegReducido(bytes: ByteArray, ladoMax: Int = LADO_MAX): ByteArray = withContext(Dispatchers.Default) {
         val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
         if (limites.outWidth <= 0 || limites.outHeight <= 0) {
