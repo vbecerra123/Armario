@@ -4,6 +4,8 @@ import com.vbecerra.armarioia.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 /** Dirección de la web: allí se pone la nueva contraseña y se confirma el correo (la app no usa enlaces profundos). */
 const val URL_WEB = "https://vbecerra123.github.io/Armario/"
@@ -20,7 +22,11 @@ class Contenedor {
             autoLoadFromStorage = true
             alwaysAutoRefresh = true
         }
+        install(Postgrest)
+        install(Storage)
     }
 
-    val sesion: Sesion = SesionSupabase(supabase)
+    val armario = RepositorioArmario(supabase)
+
+    val sesion: Sesion = SesionSupabase(supabase, alSalir = { armario.limpiar() })
 }

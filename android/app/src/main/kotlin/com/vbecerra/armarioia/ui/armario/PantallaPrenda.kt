@@ -1,0 +1,492 @@
+package com.vbecerra.armarioia.ui.armario
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.vbecerra.armarioia.R
+import com.vbecerra.armarioia.datos.Catalogos
+import com.vbecerra.armarioia.datos.Categoria
+import com.vbecerra.armarioia.datos.Ocasion
+import com.vbecerra.armarioia.ui.componentes.FotoPrenda
+import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
+import com.vbecerra.armarioia.ui.theme.Degradado
+import java.io.File
+
+
+/** Acciones del formulario (para poder mostrarlo en Previews sin ViewModel). */
+class AccionesPrenda(
+    val nombre: (String) -> Unit = {},
+    val categoria: (Int) -> Unit = {},
+    val alternarColor: (String) -> Unit = {},
+    val otroColor: (String) -> Unit = {},
+    val agregarOtroColor: () -> Unit = {},
+    val estampado: (String) -> Unit = {},
+    val material: (String) -> Unit = {},
+    val formalidad: (Int) -> Unit = {},
+    val calidez: (Int) -> Unit = {},
+    val aptaLluvia: (Boolean) -> Unit = {},
+    val favorita: (Boolean) -> Unit = {},
+    val alternarOcasion: (Int) -> Unit = {},
+    val estado: (String) -> Unit = {},
+    val notas: (String) -> Unit = {},
+    val tomarFoto: () -> Unit = {},
+    val elegirFoto: () -> Unit = {},
+    val guardar: () -> Unit = {},
+    val eliminar: () -> Unit = {},
+    val cerrar: () -> Unit = {},
+)
+
+@Composable
+fun PantallaPrenda(prendaId: String?, onCerrar: () -> Unit) {
+    val vm: PrendaViewModel = viewModel(key = "prenda-${prendaId ?: "nueva"}", factory = PrendaViewModel.fabrica(prendaId))
+    val estado by vm.estado.collectAsStateWithLifecycle()
+    val contexto = LocalContext.current
+
+    LaunchedEffect(estado.cerrar) { if (estado.cerrar) onCerrar() }
+
+    // Galería: Photo Picker del sistema (no pide permisos).
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::usarFoto) }
+    // Cámara: la foto queda en un archivo propio (caché) que se comparte por FileProvider.
+    var uriCamara by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = uriCamara
+        if (ok && uri != null) vm.usarFoto(uri)
+    }
+
+    FormularioPrenda(
+        estado = estado,
+        acciones = AccionesPrenda(
+            nombre = vm::nombre, categoria = vm::categoria, alternarColor = vm::alternarColor, otroColor = vm::otroColor,
+            agregarOtroColor = vm::agregarOtroColor, estampado = vm::estampado, material = vm::material,
+            formalidad = vm::formalidad, calidez = vm::calidez, aptaLluvia = vm::aptaLluvia, favorita = vm::favorita,
+            alternarOcasion = vm::alternarOcasion, estado = vm::estadoPrenda, notas = vm::notas,
+            tomarFoto = {
+                val uri = nuevoArchivoCamara(contexto)
+                uriCamara = uri
+                camara.launch(uri)
+            },
+            elegirFoto = { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            guardar = vm::guardar, eliminar = vm::eliminar, cerrar = onCerrar,
+        ),
+    )
+}
+
+private fun nuevoArchivoCamara(contexto: Context): Uri {
+    val carpeta = File(contexto.cacheDir, "fotos").apply { mkdirs() }
+    val archivo = File.createTempFile("camara-", ".jpg", carpeta)
+    return FileProvider.getUriForFile(contexto, "${contexto.packageName}.fotos", archivo)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
+    var confirmarEliminar by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(estado.titulo) },
+                navigationIcon = {
+                    IconButton(onClick = acciones.cerrar) {
+                        Icon(painterResource(R.drawable.ic_atras), contentDescription = "Cerrar")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { relleno ->
+        if (estado.cargando) {
+            Box(Modifier.fillMaxSize().padding(relleno), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(relleno)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            CampoFoto(estado, acciones)
+
+            OutlinedTextField(
+                value = estado.nombre, onValueChange = acciones.nombre,
+                label = { Text("Nombre") }, placeholder = { Text("Ej. Jean azul clásico…") },
+                singleLine = true, shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            SelectorCategoria(estado.categorias, estado.categoriaId, acciones.categoria)
+
+            Seccion("Colores", "(el primero que marques es el principal)") {
+                val extras = estado.colores.filter { Catalogos.muestra(it) == null }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (Catalogos.COLORES.map { it.first } + extras).forEach { color ->
+                        val indice = estado.colores.indexOf(color)
+                        ChipColor(color, Catalogos.muestra(color), indice >= 0, principal = indice == 0) { acciones.alternarColor(color) }
+                    }
+                }
+                OutlinedTextField(
+                    value = estado.otroColor, onValueChange = acciones.otroColor,
+                    placeholder = { Text("Otro color (escríbelo y pulsa Enter)…") },
+                    singleLine = true, shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { acciones.agregarOtroColor() }),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+
+            Desplegable("Estampado", estado.estampado, Catalogos.ESTAMPADOS.map { it to it }, acciones.estampado)
+
+            OutlinedTextField(
+                value = estado.material, onValueChange = acciones.material,
+                label = { Text("Material") }, placeholder = { Text("Opcional… (algodón, lana, cuero)") },
+                singleLine = true, shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Deslizador("Formalidad", estado.formalidad, Catalogos.FORMALIDAD, acciones.formalidad)
+            Deslizador("Abriga", estado.calidez, Catalogos.CALIDEZ, acciones.calidez)
+
+            Casilla("Sirve para lluvia", estado.aptaLluvia, acciones.aptaLluvia)
+            Casilla("Favorita", estado.favorita, acciones.favorita)
+
+            Seccion("¿Para qué ocasiones?") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    estado.ocasiones.forEach { o ->
+                        FilterChip(
+                            selected = o.id in estado.ocasionIds,
+                            onClick = { acciones.alternarOcasion(o.id) },
+                            label = { Text(o.nombre) },
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = coloresChip(),
+                        )
+                    }
+                }
+            }
+
+            if (!estado.esNueva) Desplegable("Estado", estado.estado, Catalogos.ESTADOS, acciones.estado)
+
+            OutlinedTextField(
+                value = estado.notas, onValueChange = acciones.notas,
+                label = { Text("Notas") }, placeholder = { Text("Opcional…") },
+                shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            estado.aviso?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = acciones.cerrar, enabled = !estado.ocupado,
+                    shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                ) { Text("Cancelar") }
+                BotonDegradado(
+                    texto = if (estado.guardando) "Guardando…" else "Guardar",
+                    cargando = estado.guardando,
+                    habilitado = !estado.ocupado && !estado.preparandoFoto,
+                    onClick = acciones.guardar,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!estado.esNueva) {
+                TextButton(
+                    onClick = { confirmarEliminar = true }, enabled = !estado.ocupado,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text(if (estado.eliminando) "Eliminando…" else "Eliminar prenda", color = MaterialTheme.colorScheme.error) }
+            }
+            Spacer(Modifier.heightIn(min = 24.dp))
+        }
+    }
+
+    if (confirmarEliminar) {
+        AlertDialog(
+            onDismissRequest = { confirmarEliminar = false },
+            title = { Text("¿Eliminar \"${estado.nombre}\"?") },
+            text = { Text("Esto no se puede deshacer.\n\nSi solo ya no la usas, mejor cambia su estado a \"Archivada\".") },
+            confirmButton = {
+                TextButton(onClick = { confirmarEliminar = false; acciones.eliminar() }) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmarEliminar = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** `.foto-campo` de la web: la foto (nueva o guardada) y los botones para tomarla o elegirla. */
+@Composable
+private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 300.dp)
+                .aspectRatio(3f / 4f, matchHeightConstraintsFirst = true)
+                .align(Alignment.CenterHorizontally)
+                .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                estado.fotoNueva != null -> AsyncImage(
+                    model = estado.fotoNueva.jpeg, contentDescription = "Foto nueva",
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                )
+                estado.fotoPath != null -> FotoPrenda(
+                    estado.fotoPath, estado.fotoUrl, "Foto guardada", null, "",
+                    Modifier.fillMaxSize(), ContentScale.Fit,
+                )
+                else -> Text("Sin foto", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (estado.preparandoFoto) CircularProgressIndicator()
+        }
+        if (estado.preparandoFoto) {
+            Text("Preparando la foto…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = acciones.tomarFoto, enabled = !estado.ocupado, shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f)) {
+                Text("Tomar foto")
+            }
+            OutlinedButton(onClick = acciones.elegirFoto, enabled = !estado.ocupado, shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f)) {
+                Text("Elegir de la galería")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectorCategoria(categorias: List<Categoria>, elegida: Int?, onElegir: (Int) -> Unit) {
+    var abierto by rememberSaveable { mutableStateOf(false) }
+    val texto = categorias.firstOrNull { it.id == elegida }?.nombre ?: "Elige…"
+    ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
+        OutlinedTextField(
+            value = texto, onValueChange = {}, readOnly = true,
+            label = { Text("Tipo de prenda") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = abierto) },
+            shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            // Agrupadas como los <optgroup> de la web
+            Catalogos.GRUPOS.drop(1).forEachIndexed { i, (grupo, nombreGrupo) ->
+                val delGrupo = categorias.filter { it.grupo == grupo }
+                if (delGrupo.isEmpty()) return@forEachIndexed
+                if (i > 0) HorizontalDivider()
+                Text(
+                    nombreGrupo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                delGrupo.forEach { c ->
+                    DropdownMenuItem(text = { Text(c.nombre) }, onClick = { onElegir(c.id); abierto = false })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Desplegable(etiqueta: String, valor: String, opciones: List<Pair<String, String>>, onElegir: (String) -> Unit) {
+    var abierto by rememberSaveable { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
+        OutlinedTextField(
+            value = opciones.firstOrNull { it.first == valor }?.second ?: valor, onValueChange = {}, readOnly = true,
+            label = { Text(etiqueta) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = abierto) },
+            shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            opciones.forEach { (v, texto) -> DropdownMenuItem(text = { Text(texto) }, onClick = { onElegir(v); abierto = false }) }
+        }
+    }
+}
+
+@Composable
+private fun Deslizador(etiqueta: String, valor: Int, textos: List<String>, onCambio: (Int) -> Unit) {
+    Column {
+        Text(
+            buildString { append("$etiqueta: ") }, style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(textos.getOrElse(valor) { "" }, fontWeight = FontWeight.Bold)
+        Slider(
+            value = valor.toFloat(), onValueChange = { onCambio(Math.round(it)) },
+            valueRange = 1f..5f, steps = 3,
+        )
+    }
+}
+
+@Composable
+private fun Casilla(texto: String, marcada: Boolean, onCambio: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = marcada, onCheckedChange = onCambio)
+        Text(texto)
+    }
+}
+
+@Composable
+private fun Seccion(titulo: String, ayuda: String? = null, contenido: @Composable () -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(titulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ayuda?.let {
+                Text(" $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.heightIn(min = 8.dp))
+        contenido()
+    }
+}
+
+/** `.chip.color` de la web: muestra redonda y nombre; el primero marcado dice "principal". */
+@Composable
+private fun ChipColor(nombre: String, muestra: Color?, marcado: Boolean, principal: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = marcado,
+        onClick = onClick,
+        label = { Text(if (principal) "$nombre · principal" else nombre) },
+        leadingIcon = muestra?.let {
+            {
+                Box(
+                    Modifier.size(16.dp).background(it, CircleShape)
+                        .border(1.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
+                )
+            }
+        },
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = coloresChip(),
+    )
+}
+
+@Composable
+private fun coloresChip() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primary,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+)
+
+@Composable
+private fun bordeSuave() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun BotonDegradado(texto: String, cargando: Boolean, habilitado: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick, enabled = habilitado,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+            contentColor = Color.White, disabledContentColor = Color.White,
+        ),
+        border = BorderStroke(0.dp, Color.Transparent),
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .alpha(if (habilitado) 1f else 0.6f)
+            .background(Degradado, MaterialTheme.shapes.small),
+    ) {
+        if (cargando) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+}
+
+private val categoriasEjemplo = listOf(Categoria(9, "jean", "inferior"), Categoria(2, "camisa", "superior"))
+private val ocasionesEjemplo = listOf(Ocasion(1, "diario"), Ocasion(2, "oficina"), Ocasion(3, "universidad"), Ocasion(4, "cita"))
+
+@Preview(name = "Agregar prenda", showSystemUi = true)
+@Composable
+private fun FormularioPreview() {
+    ArmarioIATheme {
+        FormularioPrenda(
+            EstadoPrenda(
+                cargando = false, categorias = categoriasEjemplo, ocasiones = ocasionesEjemplo,
+                nombre = "Jean azul clásico", categoriaId = 9, colores = listOf("azul", "negro"), ocasionIds = setOf(1, 3),
+            ),
+            AccionesPrenda(),
+        )
+    }
+}

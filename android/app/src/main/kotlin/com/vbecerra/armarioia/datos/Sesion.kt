@@ -26,7 +26,11 @@ interface Sesion {
     suspend fun salir()
 }
 
-class SesionSupabase(private val supabase: SupabaseClient) : Sesion {
+class SesionSupabase(
+    private val supabase: SupabaseClient,
+    /** Borra lo que la app guardó en memoria de esta cuenta. */
+    private val alSalir: () -> Unit = {},
+) : Sesion {
 
     override val estado: Flow<EstadoSesion> = supabase.auth.sessionStatus.map { estado ->
         when (estado) {
@@ -67,6 +71,8 @@ class SesionSupabase(private val supabase: SupabaseClient) : Sesion {
         } catch (e: Exception) {
             // Sin conexión no se puede avisar al servidor, pero la sesión se borra del teléfono igual.
             supabase.auth.clearSession()
+        } finally {
+            alSalir()
         }
     }
 }

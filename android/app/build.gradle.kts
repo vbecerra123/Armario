@@ -106,5 +106,12 @@ dependencies {
   // Supabase (la sesión se guarda sola en el teléfono) + motor HTTP de Ktor
   implementation(platform(libs.supabase.bom))
   implementation(libs.supabase.auth)
+  implementation(libs.supabase.postgrest)
+  implementation(libs.supabase.storage)
   implementation(libs.ktor.client.okhttp)
+
+  // Fotos: Coil 3 para mostrarlas (URLs firmadas) y ExifInterface para respetar la orientación
+  implementation(libs.coil.compose)
+  implementation(libs.coil.network.okhttp)
+  implementation(libs.androidx.exifinterface)
 }

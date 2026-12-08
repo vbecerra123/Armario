@@ -21,6 +21,9 @@ fun traducir(mensaje: String?): String {
         tiene("already registered") -> "Ese correo ya tiene cuenta. Usa \"Entrar\"."
         tiene("rate limit") -> "Demasiados intentos. Espera un momento y vuelve a intentar."
         tiene("password") && tiene("least") -> "La contraseña es muy corta."
+        // Storage: el bucket `prendas` acepta fotos de máx. 5 MB
+        tiene("exceeded the maximum allowed size|payload too large|entity too large") -> "La foto pesa más de 5 MB. Elige otra."
+        tiene("jwt expired|invalid jwt") -> "Tu sesión venció. Vuelve a entrar."
         m.isBlank() -> ALGO_SALIO_MAL
         else -> m
     }

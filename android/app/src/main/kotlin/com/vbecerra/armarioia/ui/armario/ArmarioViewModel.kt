@@ -1,0 +1,82 @@
+package com.vbecerra.armarioia.ui.armario
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vbecerra.armarioia.ArmarioApp
+import com.vbecerra.armarioia.datos.Prenda
+import com.vbecerra.armarioia.datos.ReglasArmario
+import com.vbecerra.armarioia.datos.RepositorioArmario
+import com.vbecerra.armarioia.datos.traducir
+import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class EstadoArmario(
+    val cargando: Boolean = true,
+    val refrescando: Boolean = false,
+    val grupo: String = "todo",
+    val todas: List<Prenda> = emptyList(),
+    val visibles: List<Prenda> = emptyList(),
+    val urls: Map<String, String> = emptyMap(),
+    val subtitulo: String = "Cargando…",
+    val error: String? = null,
+)
+
+private data class Control(val cargando: Boolean = true, val refrescando: Boolean = false, val grupo: String = "todo", val error: String? = null)
+
+class ArmarioViewModel(private val repo: RepositorioArmario, private val correo: () -> String?) : ViewModel() {
+
+    private val control = MutableStateFlow(Control())
+
+    val estado: StateFlow<EstadoArmario> = combine(repo.armario, control) { a, c ->
+        EstadoArmario(
+            cargando = c.cargando && a.prendas.isEmpty(),
+            refrescando = c.refrescando,
+            grupo = c.grupo,
+            todas = a.prendas,
+            visibles = ReglasArmario.filtrar(a.prendas, c.grupo),
+            urls = a.urls,
+            subtitulo = if (c.cargando && a.prendas.isEmpty()) "Cargando…" else ReglasArmario.subtitulo(a.apodo, a.prendas.size, correo()),
+            error = c.error,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoArmario())
+
+    init { cargar(refrescando = false) }
+
+    fun elegirGrupo(grupo: String) = control.update { it.copy(grupo = grupo) }
+
+    /** También renueva las URLs firmadas (vencen en 1 hora). */
+    fun refrescar() = cargar(refrescando = true)
+
+    private fun cargar(refrescando: Boolean) {
+        control.update { it.copy(refrescando = refrescando, error = null) }
+        viewModelScope.launch {
+            val error = try {
+                repo.recargar(); null
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                "No se pudieron cargar tus prendas: ${traducir(e)}"
+            }
+            control.update { it.copy(cargando = false, refrescando = false, error = error) }
+        }
+    }
+
+    companion object {
+        val Fabrica = viewModelFactory {
+            initializer {
+                val c = (this[APPLICATION_KEY] as ArmarioApp).contenedor
+                ArmarioViewModel(c.armario) { c.supabase.auth.currentUserOrNull()?.email }
+            }
+        }
+    }
+}

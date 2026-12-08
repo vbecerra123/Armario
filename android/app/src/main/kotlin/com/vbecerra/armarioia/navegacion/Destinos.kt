@@ -14,6 +14,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object Ajustes : NavKey
 @Serializable data object Asistente : NavKey
 
+/** Formulario de prenda: `prendaId` null = agregar una nueva. Ocupa toda la pantalla (sin pestañas). */
+@Serializable data class EditarPrenda(val prendaId: String? = null) : NavKey
+
 /** Pestañas de la barra inferior. */
 enum class Seccion(val destino: NavKey, val nombre: String, @param:DrawableRes val icono: Int) {
     HOY(Hoy, "Hoy", R.drawable.ic_hoy),
