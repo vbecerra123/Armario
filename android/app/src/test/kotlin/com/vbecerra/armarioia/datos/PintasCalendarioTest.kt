@@ -61,6 +61,18 @@ class PintasCalendarioTest {
     }
 
     @Test
+    fun `clasifica eventos del calendario para sugerir el plan`() {
+        assertEquals("Reunión formal", ReglasCalendario.planDeEvento("Boda de Ana"))
+        assertEquals("Oficina", ReglasCalendario.planDeEvento("Reunión con el equipo"))
+        assertEquals("Fiesta", ReglasCalendario.planDeEvento("Cumpleaños de Ana"))
+        assertEquals("Cita", ReglasCalendario.planDeEvento("Cita para cenar"))
+        assertEquals("Deporte", ReglasCalendario.planDeEvento("Entrenamiento"))
+        assertEquals("Universidad", ReglasCalendario.planDeEvento("Clase en el campus"))
+        assertEquals("Oficina", ReglasCalendario.planDeEvento("Día de trabajo"))
+        assertNull(ReglasCalendario.planDeEvento("Recordatorio"))
+    }
+
+    @Test
     fun `collage como vista js`() {
         assertEquals(1 to 1, Collage.cuadricula(1))
         assertEquals(2 to 2, Collage.cuadricula(3))

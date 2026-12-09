@@ -25,8 +25,8 @@ class ResultadoMejora(val jpeg: ByteArray, val aviso: String?, val ms: Long)
 
 /**
  * Foto de catálogo en el teléfono (igual que mejorarFoto() de docs/lib/mejorar-foto.js):
- * ML Kit separa la prenda, se corrige el color medido solo sobre ella, y se centra sobre fondo crema
- * con una sombra suave. Si ML Kit no la distingue, solo se corrige el color.
+ * ML Kit separa la prenda y la centra sobre fondo crema con una sombra suave, sin alterar sus colores.
+ * Si ML Kit no la distingue, conserva la foto original.
  * Nada sale del teléfono: el modelo de ML Kit llega por Google Play services.
  */
 object MejoradorFotos {
@@ -42,29 +42,26 @@ object MejoradorFotos {
         val mascara: IntArray? = try {
             val m = mascaraDe(fuente)
             if (m != null && FotoCatalogo.mascaraUtil(m)) m
-            else { aviso = "No distinguí bien la prenda del fondo; solo mejoré la luz y el color."; null }
+            else { aviso = "No distinguí bien la prenda del fondo; conservé la foto original."; null }
         } catch (e: Exception) {
-            aviso = "No pude quitar el fondo en este teléfono; solo mejoré la luz y el color."
+            aviso = "No pude quitar el fondo en este teléfono; conservé la foto original."
             null
         }
 
         val px = IntArray(w * h)
         fuente.getPixels(px, 0, w, 0, 0, w, h)
         fuente.recycle()
-        FotoCatalogo.corregirColor(px, mascara)
-
         val caja = mascara?.let { FotoCatalogo.caja(it, w, h) }
         val final: Bitmap = if (mascara == null || caja == null) {
             Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         } else {
-            // prenda recortada con transparencia
-            for (i in px.indices) px[i] = (px[i] and 0x00FFFFFF) or (mascara[i] shl 24)
+            FotoCatalogo.aplicarMascara(px, mascara)
             val recortada = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             lienzoCatalogo(recortada, caja).also { recortada.recycle() }
         }
 
         val salida = ByteArrayOutputStream()
-        final.compress(Bitmap.CompressFormat.JPEG, 85, salida)
+        final.compress(Bitmap.CompressFormat.JPEG, 95, salida)
         final.recycle()
         ResultadoMejora(salida.toByteArray(), aviso, System.currentTimeMillis() - inicio)
     }

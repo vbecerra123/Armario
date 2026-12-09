@@ -103,7 +103,10 @@ data class PedidoDia(
     val plan: String?,
     val saleDeNoche: Boolean,
     val ciudadDestino: String?,
+    val ubicacionActual: CoordenadasActuales? = null,
 )
+
+data class CoordenadasActuales(val latitud: Double, val longitud: Double)
 
 /** Datos de la pantalla Hoy. Las reglas de outfits y el clima los calcula la Edge Function `sugerir`. */
 class RepositorioHoy(
@@ -130,13 +133,17 @@ class RepositorioHoy(
         .decodeSingleOrNull<Dia>()
 
     /** Tarjeta de clima: `sugerir` con `solo_clima` (no escribe nada). */
-    suspend fun clima(ciudadDestino: String?): Clima {
+    suspend fun clima(ciudadDestino: String?, ubicacionActual: CoordenadasActuales?): Clima {
         val r = funciones.llamar(
             "sugerir",
             buildJsonObject {
                 put("solo_clima", true)
                 put("fecha", hoy())
                 ciudadDestino?.let { put("ciudad_destino", it) }
+                ubicacionActual?.let {
+                    put("latitud", it.latitud)
+                    put("longitud", it.longitud)
+                }
             },
             falla = "No pude consultar el clima.",
         )
@@ -153,6 +160,10 @@ class RepositorioHoy(
                 put("plan", p.plan)
                 put("sale_de_noche", p.saleDeNoche)
                 put("ciudad_destino", p.ciudadDestino)
+                p.ubicacionActual?.let {
+                    put("latitud", it.latitud)
+                    put("longitud", it.longitud)
+                }
                 put("cantidad", 9)
             },
             falla = "No pude armar sugerencias. Intenta de nuevo.",

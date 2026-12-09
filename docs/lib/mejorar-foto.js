@@ -1,5 +1,5 @@
-// Foto de catálogo en el navegador: quita el fondo, centra la prenda sobre un fondo crema con sombra suave
-// y corrige un poco la luz y el color. Gratis y sin mandar la foto a ningún servidor.
+// Foto de catálogo en el navegador: quita el fondo y centra la prenda sobre un fondo crema con sombra suave,
+// sin modificar los colores de la foto. Gratis y sin mandar la foto a ningún servidor.
 //
 // Modelos (se descargan una sola vez y quedan guardados en el navegador):
 //   calidad  studioludens/birefnet-lite-512 (MIT, fp16, ~98 MB). WebGPU si hay; si no, en el procesador (más lento).
@@ -8,7 +8,6 @@
 // para devolver la memoria. Se lee el nombre de la entrada y de la salida del propio modelo,
 // porque no coinciden con la documentación (U-2-Netp: "input.1" → "1959"; BiRefNet: "input_image" → "output_image").
 import { prepararEntrada, salidaAMascara, refinarMascara, cobertura, caja } from './mascara.js'
-import { calcularMatriz } from './ajuste-foto.js'
 
 const MODELOS = {
   calidad: { nombre: 'birefnet', lado: 512, url: 'https://huggingface.co/studioludens/birefnet-lite-512/resolve/main/onnx/model_fp16.onnx' },
@@ -17,7 +16,7 @@ const MODELOS = {
 const CACHE = 'armario-modelos-v1'
 const LADO_MAX = 1280
 const FINAL = { ancho: 1080, alto: 1440, fondo: '#F4F1EC', ocupa: 0.84 }
-const CONTRASTE = 1.05
+const CALIDAD_JPEG = 0.95
 
 let trabajo = null // { worker, cancelar } del modelo que está corriendo
 
@@ -31,26 +30,24 @@ export async function mejorarFoto(blob, { modo = 'auto', onProgreso = () => {} }
   const fuente = await decodificar(blob)
   const { width: w, height: h } = fuente
 
-  let mascara = null, metodo = 'solo-color', aviso
+  let mascara = null, metodo = 'original', aviso
   try {
     const r = await calcularMascara(fuente, modo === 'liviano' ? 'liviano' : 'calidad', onProgreso)
     const cubre = cobertura(r.mascara)
     if (cubre >= 0.05 && cubre <= 0.95) { mascara = r.mascara; metodo = r.metodo }
-    else aviso = 'No distinguí bien la prenda del fondo; solo mejoré la luz y el color.'
+    else aviso = 'No distinguí bien la prenda del fondo; conservé la foto original.'
   } catch (e) {
     if (e?.name === 'AbortError') throw e
     console.warn('No se pudo quitar el fondo', e)
-    aviso = 'No pude quitar el fondo en este dispositivo; solo mejoré la luz y el color.'
+    aviso = 'No pude quitar el fondo en este dispositivo; conservé la foto original.'
   }
 
   onProgreso({ etapa: 'color' })
   const ctx = fuente.getContext('2d', { willReadFrequently: true })
   const datos = ctx.getImageData(0, 0, w, h)
-  corregirColor(datos.data, mascara)
 
   if (!mascara) {
-    ctx.putImageData(datos, 0, 0)
-    return { mejorada: await aBlob(fuente, 'image/jpeg', 0.85), recorte: null, metodo, ms: Math.round(performance.now() - inicio), aviso }
+    return { mejorada: await aBlob(fuente, 'image/jpeg', CALIDAD_JPEG), recorte: null, metodo, ms: Math.round(performance.now() - inicio), aviso }
   }
 
   // prenda recortada (con transparencia)
@@ -72,7 +69,7 @@ export async function mejorarFoto(blob, { modo = 'auto', onProgreso = () => {} }
   fctx.imageSmoothingQuality = 'high'
   fctx.drawImage(recorte, dx, dy, dw, dh)
 
-  const [mejorada, recorteWebp] = await Promise.all([aBlob(final, 'image/jpeg', 0.85), aBlob(recorte, 'image/webp', 0.9)])
+  const [mejorada, recorteWebp] = await Promise.all([aBlob(final, 'image/jpeg', CALIDAD_JPEG), aBlob(recorte, 'image/webp', 0.95)])
   onProgreso({ etapa: 'listo' })
   return { mejorada, recorte: recorteWebp, metodo, ms: Math.round(performance.now() - inicio), aviso }
 }
@@ -162,29 +159,6 @@ async function decodificar(blob) {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, c.width, c.height)
   return c
-}
-
-/**
- * Luz y color leves, medidos solo sobre la prenda (si hay máscara): balance de blancos limitado,
- * niveles por luminancia (no por canal, para no cambiar el color real) y un contraste suave.
- */
-function corregirColor(d, mascara) {
-  const muestra = []
-  const paso = Math.max(1, Math.floor(d.length / 4 / 60000))
-  for (let i = 0; i < d.length / 4; i += paso) {
-    if (mascara && mascara[i] < 200) continue
-    muestra.push(d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 255)
-  }
-  if (muestra.length < 400) return
-  const m = calcularMatriz(muestra)
-  const o0 = m[4] * 255, o1 = m[9] * 255, o2 = m[14] * 255
-  const k = CONTRASTE, b = 128 * (1 - CONTRASTE)
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], bl = d[i + 2]
-    d[i] = (m[0] * r + m[1] * g + m[2] * bl + o0) * k + b
-    d[i + 1] = (m[5] * r + m[6] * g + m[7] * bl + o1) * k + b
-    d[i + 2] = (m[10] * r + m[11] * g + m[12] * bl + o2) * k + b
-  }
 }
 
 /** Sombra elíptica difuminada (degradado radial: no depende de ctx.filter, que Safari no siempre tiene). */

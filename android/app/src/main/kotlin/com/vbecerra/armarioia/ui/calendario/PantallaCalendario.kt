@@ -1,5 +1,6 @@
 package com.vbecerra.armarioia.ui.calendario
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,12 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,7 +40,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import coil3.compose.AsyncImage
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.Scope
+import com.vbecerra.armarioia.datos.EventoGoogle
 import com.vbecerra.armarioia.datos.OutfitCal
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.ui.armar.FotosPinta
@@ -47,16 +59,75 @@ import com.vbecerra.armarioia.ui.vista.VistaPinta
 import java.time.LocalDate
 
 private val VERDE = Color(0xFF059669)
+private val AZUL_GOOGLE = Color(0xFF2563EB)
 
 @Composable
 fun PantallaCalendario(
     dia: String?,
     onArmarPara: (fecha: String) -> Unit,
+    onArmarEvento: (EventoGoogle) -> Unit,
     onElegirDeMisPintas: (fecha: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: CalendarioViewModel = viewModel(key = "calendario-$dia", factory = CalendarioViewModel.fabrica(dia))
     val e by vm.estado.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val googleClient = remember(context) { Identity.getAuthorizationClient(context) }
+    val googleScopes = remember {
+        listOf(
+            Scope("https://www.googleapis.com/auth/calendar.events.readonly"),
+            Scope("https://www.googleapis.com/auth/calendar.calendarlist.readonly"),
+        )
+    }
+    val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { resultado ->
+        if (resultado.resultCode != Activity.RESULT_OK) {
+            vm.mostrarErrorGoogle("Autorización de Google cancelada.")
+        } else {
+            val intent = resultado.data
+            if (intent == null) {
+                vm.mostrarErrorGoogle("Google no devolvió el resultado de autorización.")
+            } else {
+                try {
+                    val token = googleClient.getAuthorizationResultFromIntent(intent).accessToken
+                    if (token.isNullOrBlank()) vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
+                    else vm.conectarGoogle(token)
+                } catch (err: Exception) {
+                    vm.mostrarErrorGoogle(err.message ?: "No se pudo completar la autorización de Google.")
+                }
+            }
+        }
+    }
+
+    fun conectarGoogle() {
+        val solicitud = AuthorizationRequest.builder().setRequestedScopes(googleScopes).build()
+        googleClient.authorize(solicitud)
+            .addOnSuccessListener { resultado ->
+                if (resultado.hasResolution()) {
+                    val pendingIntent = resultado.pendingIntent
+                    if (pendingIntent == null) {
+                        vm.mostrarErrorGoogle("Google requiere autorización, pero no entregó una pantalla para continuar.")
+                    } else {
+                        authLauncher.launch(IntentSenderRequest.Builder(pendingIntent).build())
+                    }
+                } else {
+                    val token = resultado.accessToken
+                    if (token.isNullOrBlank()) vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
+                    else vm.conectarGoogle(token)
+                }
+            }
+            .addOnFailureListener { err ->
+                vm.mostrarErrorGoogle(err.message ?: "No se pudo autorizar Google Calendar.")
+            }
+    }
+
+    fun desconectarGoogle() {
+        val solicitud = RevokeAccessRequest.builder().setScopes(googleScopes).build()
+        googleClient.revokeAccess(solicitud)
+            .addOnSuccessListener { vm.desconectarGoogle() }
+            .addOnFailureListener { err ->
+                vm.mostrarErrorGoogle(err.message ?: "No se pudo revocar el acceso a Google Calendar.")
+            }
+    }
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -69,8 +140,28 @@ fun PantallaCalendario(
                 Text("Tus planes y la pinta que tienes lista para cada día.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item {
+            Tarjeta {
+                Text("Google Calendar", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (e.googleConectado) "Conectado durante esta sesión. Tus eventos no se guardan en Armario."
+                    else "Conecta tu cuenta para ver los eventos de los calendarios seleccionados.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = ::conectarGoogle, enabled = !e.cargandoGoogle) {
+                        Text(if (e.googleConectado) "Actualizar eventos" else "Conectar Google")
+                    }
+                    if (e.googleConectado) {
+                        TextButton(onClick = ::desconectarGoogle) { Text("Desconectar") }
+                    }
+                }
+                if (e.cargandoGoogle) Text("Cargando eventos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                e.errorGoogle?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
         item { Mes(e, vm) }
-        item { Dia(e, vm, onArmarPara, onElegirDeMisPintas) }
+        item { Dia(e, vm, onArmarPara, onArmarEvento, onElegirDeMisPintas) }
     }
 
     e.quitando?.let {
@@ -107,6 +198,9 @@ private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel) {
             Punto(MaterialTheme.colorScheme.primary); Text("pinta planeada", style = MaterialTheme.typography.bodySmall)
             Punto(VERDE); Text("pinta usada", style = MaterialTheme.typography.bodySmall)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Punto(AZUL_GOOGLE); Text("evento", style = MaterialTheme.typography.bodySmall)
+        }
         e.mensaje?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -116,11 +210,13 @@ private fun DiaMes(d: LocalDate, e: EstadoCalendario, modifier: Modifier, onClic
     val f = d.toString()
     val pl = e.planeadasDe(f).size
     val us = e.usadasDe(f).size
+    val eventos = e.eventosGoogle.count { it.fecha == f }
     val elegido = f == e.elegido
     val etiqueta = listOfNotNull(
         ReglasCalendario.tituloDia(f, e.hoy),
         if (pl > 0) "$pl pintas planeadas" else null,
         if (us > 0) "pinta usada" else null,
+        if (eventos > 0) "$eventos eventos de Google Calendar" else null,
     ).joinToString(", ")
     Column(
         modifier
@@ -140,6 +236,7 @@ private fun DiaMes(d: LocalDate, e: EstadoCalendario, modifier: Modifier, onClic
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.heightIn(min = 8.dp).padding(top = 2.dp)) {
             repeat(minOf(pl, 2)) { Punto(MaterialTheme.colorScheme.primary) }
             if (us > 0) Punto(VERDE)
+            if (eventos > 0) Punto(AZUL_GOOGLE)
         }
     }
 }
@@ -149,11 +246,40 @@ private fun Punto(color: Color) = Box(Modifier.size(6.dp).background(color, Circ
 
 /** El día elegido: pintas planeadas, lo que se puso, y armar o elegir una pinta si es hoy o después. */
 @Composable
-private fun Dia(e: EstadoCalendario, vm: CalendarioViewModel, onArmarPara: (String) -> Unit, onElegir: (String) -> Unit) {
+private fun Dia(
+    e: EstadoCalendario,
+    vm: CalendarioViewModel,
+    onArmarPara: (String) -> Unit,
+    onArmarEvento: (EventoGoogle) -> Unit,
+    onElegir: (String) -> Unit,
+) {
     val planDia = e.planeadasDe(e.elegido)
     val usadasDia = e.usadasDe(e.elegido)
+    val eventosDia = e.eventosGoogle.filter { it.fecha == e.elegido }
     Tarjeta {
         Text(ReglasCalendario.tituloDia(e.elegido, e.hoy).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
+        if (eventosDia.isNotEmpty()) {
+            Text("Eventos de Google Calendar", style = MaterialTheme.typography.titleMedium)
+            eventosDia.forEach { evento ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        evento.etiqueta,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (e.futuro) {
+                        OutlinedButton(
+                            onClick = { onArmarEvento(evento) },
+                            shape = MaterialTheme.shapes.small,
+                        ) { Text("Armar") }
+                    }
+                }
+            }
+        }
         if (planDia.isNotEmpty()) {
             Text(if (planDia.size == 1) "Tu pinta para este día" else "Tus pintas para este día", style = MaterialTheme.typography.titleMedium)
             planDia.forEach { x ->

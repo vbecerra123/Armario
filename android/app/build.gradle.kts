@@ -137,6 +137,9 @@ dependencies {
   // Foto de catálogo: ML Kit separa la prenda del fondo (el modelo llega por Google Play services)
   implementation(libs.mlkit.segmentacion)
 
+  // Autorización bajo demanda para leer Google Calendar
+  implementation(libs.play.services.auth)
+
   // Preferencias del teléfono ("Mejorar foto automáticamente")
   implementation(libs.androidx.datastore.preferences)
 }

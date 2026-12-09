@@ -37,7 +37,11 @@ data class PlaneadaCal(
 data class UsoCal(val id: String, val fecha: String, val outfits: OutfitCal? = null)
 
 /** Calendario: pintas planeadas (pintas_planeadas) y usadas (usos) de las semanas visibles del mes. */
-class RepositorioCalendario(private val supabase: SupabaseClient, private val armario: RepositorioArmario) {
+class RepositorioCalendario(
+    private val supabase: SupabaseClient,
+    private val armario: RepositorioArmario,
+    private val googleCalendar: ServicioGoogleCalendar,
+) {
 
     // categoria y grupo no son columnas de prendas: vienen de la tabla categorias (como OUTFIT en docs/calendario.js)
     private val outfit = "id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))"
@@ -56,6 +60,9 @@ class RepositorioCalendario(private val supabase: SupabaseClient, private val ar
 
     suspend fun firmar(rutas: List<String>) = armario.firmar(rutas)
 
+    suspend fun eventosGoogle(token: String, desde: String, hasta: String): List<EventoGoogle> =
+        googleCalendar.eventos(token, desde, hasta)
+
     suspend fun ponerHoy(outfitId: String, hoy: String) {
         supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy) })
     }
@@ -70,6 +77,20 @@ class RepositorioCalendario(private val supabase: SupabaseClient, private val ar
 object ReglasCalendario {
     val DIAS_SEMANA = listOf("L", "M", "M", "J", "V", "S", "D")
     private val es = java.util.Locale.forLanguageTag("es-CO")
+    private val pistas = listOf(
+        "Reunión formal" to Regex("\\b(entrevista|sustentacion|presentacion|comite|junta directiva|cliente|clientes|boda|matrimonio|grado|graduacion|gala|misa|funeral|velorio)\\b"),
+        "Deporte" to Regex("\\b(gym|gimnasio|futbol|partido|yoga|correr|running|entreno|entrenamiento|pilates|natacion|crossfit|bici|ciclismo|tenis|baloncesto|spinning|caminata)\\b"),
+        "Fiesta" to Regex("\\b(fiesta|rumba|cumple|cumpleanos|concierto|discoteca|farra|despedida|parche|integracion)\\b"),
+        "Cita" to Regex("\\b(cita|date|cena|almuerzo|brunch|aniversario)\\b"),
+        "Universidad" to Regex("\\b(clase|clases|universidad|u|parcial|examen|quiz|taller|laboratorio|lab|catedra|seminario|curso|colegio|tutoria|monitoria)\\b"),
+        "Oficina" to Regex("\\b(reunion|meeting|oficina|trabajo|standup|daily|sync|sprint|1:1|one on one|llamada|call|turno)\\b"),
+    )
+
+    fun planDeEvento(titulo: String): String? {
+        val texto = java.text.Normalizer.normalize(titulo.lowercase(es), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        return pistas.firstOrNull { (_, patron) -> patron.containsMatchIn(texto) }?.first
+    }
 
     /** Del primer lunes visible al último domingo visible del mes. */
     fun rango(mes: YearMonth): Pair<LocalDate, LocalDate> {

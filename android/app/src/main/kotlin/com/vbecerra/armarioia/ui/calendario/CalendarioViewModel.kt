@@ -9,6 +9,8 @@ import com.vbecerra.armarioia.ArmarioApp
 import com.vbecerra.armarioia.datos.PlaneadaCal
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.datos.RepositorioCalendario
+import com.vbecerra.armarioia.datos.EventoGoogle
+import com.vbecerra.armarioia.datos.TokenGoogleVencido
 import com.vbecerra.armarioia.datos.UsoCal
 import com.vbecerra.armarioia.datos.traducir
 import java.time.LocalDate
@@ -29,6 +31,10 @@ data class EstadoCalendario(
     val cargando: Boolean = true,
     val planeadas: List<PlaneadaCal> = emptyList(),
     val usadas: List<UsoCal> = emptyList(),
+    val eventosGoogle: List<EventoGoogle> = emptyList(),
+    val googleConectado: Boolean = false,
+    val cargandoGoogle: Boolean = false,
+    val errorGoogle: String? = null,
     val urls: Map<String, String> = emptyMap(),
     val mensaje: String? = null,
     val ocupado: Boolean = false,
@@ -55,32 +61,82 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
     )
     val estado: StateFlow<EstadoCalendario> = _estado.asStateFlow()
     private var trabajo: Job? = null
+    private var tokenGoogle: String? = null
 
     init { cargar() }
 
     fun cargar() {
         trabajo?.cancel() // descarta la respuesta de un mes anterior si se cambia rápido
         val (desde, hasta) = ReglasCalendario.rango(_estado.value.mes)
-        _estado.update { it.copy(cargando = true, mensaje = null) }
+        val token = tokenGoogle
+        _estado.update {
+            it.copy(cargando = true, mensaje = null, cargandoGoogle = token != null, errorGoogle = null)
+        }
         trabajo = viewModelScope.launch {
             try {
+                var eventos = emptyList<EventoGoogle>()
+                var errorGoogle: String? = null
+                if (token != null) {
+                    try {
+                        eventos = repo.eventosGoogle(token, desde.toString(), hasta.toString())
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (err: Exception) {
+                        errorGoogle = err.message ?: "No se pudieron cargar los eventos de Google Calendar."
+                        if (err is TokenGoogleVencido) tokenGoogle = null
+                    }
+                }
                 val (planeadas, usadas) = repo.mes(desde.toString(), hasta.toString())
                 val rutas = (planeadas.map { it.outfits } + usadas.map { it.outfits })
                     .flatMap { o -> listOfNotNull(o?.vistaPath) + o?.prendas.orEmpty().mapNotNull { it.fotoPath } }
                     .distinct().filter { it !in _estado.value.urls }
                 val urls = if (rutas.isEmpty()) emptyMap() else runCatching { repo.firmar(rutas) }.getOrDefault(emptyMap())
-                _estado.update { it.copy(cargando = false, planeadas = planeadas, usadas = usadas, urls = it.urls + urls) }
+                _estado.update {
+                    it.copy(
+                        cargando = false,
+                        planeadas = planeadas,
+                        usadas = usadas,
+                        eventosGoogle = eventos,
+                        googleConectado = tokenGoogle != null,
+                        cargandoGoogle = false,
+                        errorGoogle = errorGoogle,
+                        urls = it.urls + urls,
+                    )
+                }
             } catch (c: CancellationException) {
                 throw c
             } catch (err: Exception) {
                 val m = traducir(err)
                 _estado.update {
                     it.copy(cargando = false,
+                        cargandoGoogle = false,
                         mensaje = if ("pintas_planeadas" in m) "Falta actualizar la base de datos (migración del calendario)." else m)
                 }
             }
         }
     }
+
+    fun conectarGoogle(token: String) {
+        if (token.isBlank()) return mostrarErrorGoogle("Google no entregó un token de acceso.")
+        tokenGoogle = token
+        _estado.update { it.copy(googleConectado = true, errorGoogle = null) }
+        cargar()
+    }
+
+    fun desconectarGoogle() {
+        trabajo?.cancel()
+        tokenGoogle = null
+        _estado.update {
+            it.copy(
+                eventosGoogle = emptyList(),
+                googleConectado = false,
+                cargandoGoogle = false,
+                errorGoogle = null,
+            )
+        }
+    }
+
+    fun mostrarErrorGoogle(mensaje: String) = _estado.update { it.copy(errorGoogle = mensaje, cargandoGoogle = false) }
 
     fun moverMes(n: Long) {
         _estado.update { it.copy(mes = it.mes.plusMonths(n)) }

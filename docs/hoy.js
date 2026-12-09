@@ -13,6 +13,7 @@ const MOTIVOS = ['Muy formal', 'Muy casual', 'Me daría calor', 'Me daría frío
 let usuario, perfil, armario = [], urls = {}, clima = null, dia = null
 let animo = null, plan = null
 let candidatos = [], mostrados = new Set(), rechazando = null
+let ubicacionActual, intentoUbicacion
 
 const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
 
@@ -84,7 +85,10 @@ async function cargarClima() {
       if (!g) throw new Error(`No encontré la ciudad "${otra}"`)
       clima = await pronostico(g.lat, g.lon, g.nombre, hoy)
     } else {
-      clima = await pronostico(perfil.lat, perfil.lon, perfil.ciudad, hoy)
+      const actual = await (intentoUbicacion ??= obtenerUbicacionActual())
+      if (actual) clima = await pronostico(actual.lat, actual.lon, 'Tu ubicación actual', hoy)
+      else if (perfil.lat != null && perfil.lon != null) clima = await pronostico(perfil.lat, perfil.lon, perfil.ciudad, hoy)
+      else throw new Error('Aún no tienes ciudad en tu perfil. Ponla en Ajustes para ver el clima.')
     }
   } catch (e) {
     clima = null
@@ -95,9 +99,11 @@ async function cargarClima() {
   const icono = (p) => (p >= 60 ? '🌧️' : p >= 30 ? '🌦️' : '⛅')
   caja.innerHTML = `
     <div class="clima-cab"><h2></h2><span class="clima-rango"></span></div>
+    <p class="sub ubicacion-privacidad" hidden>Ubicación actual usada solo para consultar el clima; no se guarda.</p>
     <div class="franjas"></div>
     <p class="sub consejo"></p>`
   $('h2', caja).textContent = `Clima en ${clima.ciudad.split(',')[0]}`
+  $('.ubicacion-privacidad', caja).hidden = clima.ciudad !== 'Tu ubicación actual'
   $('.clima-rango', caja).textContent = `${clima.temp_min}° – ${clima.temp_max}°`
   for (const f of clima.franjas) {
     const d = document.createElement('div'); d.className = 'franja'
@@ -111,6 +117,15 @@ async function cargarClima() {
   const lluvia = Math.max(...clima.franjas.map((f) => f.lluvia_prob))
   $('.consejo', caja).textContent = lluvia >= 60 ? 'Lleva algo para la lluvia: zapatos cerrados y una chaqueta que aguante agua.'
     : clima.temp_min < 12 ? 'Hace frío temprano y en la noche: piensa en capas.' : 'Buen día para ir ligero, con una capa por si acaso.'
+}
+
+function obtenerUbicacionActual() {
+  if (!navigator.geolocation) return Promise.resolve(null)
+  return new Promise((resolver) => navigator.geolocation.getCurrentPosition(
+    ({ coords }) => resolver({ lat: coords.latitude, lon: coords.longitude }),
+    () => resolver(null),
+    { enableHighAccuracy: false, maximumAge: 15 * 60 * 1000, timeout: 10_000 },
+  ))
 }
 
 // ------------------------------------------------------------------ sugerencias

@@ -41,6 +41,8 @@ interface Pedido {
   formalidad?: number
   sale_de_noche: boolean
   ciudad_destino: string | null
+  latitud?: number
+  longitud?: number
   evitar_ids: string[]
   incluir_prenda_id?: string
   cantidad: number
@@ -69,6 +71,14 @@ function leerPedido(b: any): Pedido {
   const incluir = typeof b.incluir_prenda_id === 'string' && UUID.test(b.incluir_prenda_id) ? b.incluir_prenda_id : undefined
   const cantidad = b.cantidad === undefined ? 9 : Math.trunc(Number(b.cantidad))
   if (!Number.isFinite(cantidad) || cantidad < 1 || cantidad > 20) throw new ErrorPedido(400, 'cantidad_invalida', 'La cantidad va de 1 a 20.')
+  let coordenadas: Pick<Pedido, 'latitud' | 'longitud'> = {}
+  if (b.latitud !== undefined || b.longitud !== undefined) {
+    if (typeof b.latitud !== 'number' || !Number.isFinite(b.latitud) || b.latitud < -90 || b.latitud > 90 ||
+      typeof b.longitud !== 'number' || !Number.isFinite(b.longitud) || b.longitud < -180 || b.longitud > 180) {
+      throw new ErrorPedido(400, 'ubicacion_invalida', 'La ubicación actual no es válida.')
+    }
+    coordenadas = { latitud: b.latitud, longitud: b.longitud }
+  }
 
   return {
     solo_clima: b.solo_clima === true,
@@ -79,6 +89,7 @@ function leerPedido(b: any): Pedido {
     formalidad,
     sale_de_noche: b.sale_de_noche === true,
     ciudad_destino: texto(b.ciudad_destino, 80),
+    ...coordenadas,
     evitar_ids: ids(b.evitar_ids),
     incluir_prenda_id: incluir,
     cantidad,
@@ -95,6 +106,9 @@ async function consultarClima(perfil: { ciudad: string | null; lat: number | nul
       const g = await geocodificar(p.ciudad_destino)
       if (!g) return { clima: null, aviso: `No encontré la ciudad "${p.ciudad_destino}".` }
       return { clima: await pronostico(g.lat, g.lon, g.nombre, p.fecha), aviso: null }
+    }
+    if (p.latitud !== undefined && p.longitud !== undefined) {
+      return { clima: await pronostico(p.latitud, p.longitud, 'Tu ubicación actual', p.fecha), aviso: null }
     }
     if (perfil.lat === null || perfil.lon === null) {
       return { clima: null, aviso: 'Aún no tienes ciudad en tu perfil. Ponla en Ajustes para ver el clima.' }

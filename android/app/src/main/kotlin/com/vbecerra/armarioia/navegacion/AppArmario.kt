@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.NavKey
 import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.EstadoSesion
 import com.vbecerra.armarioia.datos.ParaDia
+import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.ui.ajustes.PantallaAjustes
 import com.vbecerra.armarioia.ui.ajustes.PantallaHistorial
 import com.vbecerra.armarioia.ui.armar.PantallaArmar
@@ -100,6 +101,17 @@ fun AppArmario() {
                     PantallaCalendario(
                         dia = d.dia,
                         onArmarPara = { fecha -> irA(Seccion.ARMAR, Armar(fecha = fecha)) },
+                        onArmarEvento = { evento ->
+                            irA(
+                                Seccion.ARMAR,
+                                Armar(
+                                    fecha = evento.fecha,
+                                    momento = evento.etiqueta,
+                                    evento = evento.id,
+                                    plan = ReglasCalendario.planDeEvento(evento.titulo),
+                                ),
+                            )
+                        },
                         onElegirDeMisPintas = { fecha -> irA(Seccion.ARMAR, Armar(elegirPara = fecha, pestana = 1)) },
                     )
                 }

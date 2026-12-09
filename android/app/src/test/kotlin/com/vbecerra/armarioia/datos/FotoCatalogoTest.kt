@@ -3,7 +3,6 @@ package com.vbecerra.armarioia.datos
 import com.vbecerra.armarioia.ui.armario.EstadoPrenda
 import com.vbecerra.armarioia.ui.armario.FotoNueva
 import com.vbecerra.armarioia.ui.armario.ReglasIA
-import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,57 +13,14 @@ import org.junit.Test
 class FotoCatalogoTest {
 
     private fun argb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-    private fun rojo(p: Int) = (p shr 16) and 0xFF
-    private fun verde(p: Int) = (p shr 8) and 0xFF
-    private fun azul(p: Int) = p and 0xFF
-
-    /**
-     * Paridad con la web: valores calculados con calcularMatriz() de Armario/docs/lib/ajuste-foto.js en Node
-     * (2026-12-08) para las mismas entradas. Si la web cambia sus números, esta prueba avisa.
-     */
     @Test
-    fun `la matriz de color es la misma que calcula la web`() {
-        val azulado = FotoCatalogo.calcularMatriz(IntArray(1000) { argb(180, 195, 215) })
-        val webAzulado = floatArrayOf(
-            1.413779f, -0.054098f, -0.004982f, 0f, -0.122549f, -0.017221f, 1.282226f, -0.004982f, 0f, -0.122549f,
-            -0.017221f, -0.054098f, 1.214018f, 0f, -0.122549f, 0f, 0f, 0f, 1f, 0f,
-        )
-        assertArrayEquals(webAzulado, azulado, 1e-3f)
-
-        val mezcla = FotoCatalogo.calcularMatriz(IntArray(3000) { argb((it * 37) % 256, (it * 91) % 256, (it * 53) % 256) })
-        val webMezcla = floatArrayOf(
-            1.051367f, -0.043081f, -0.004349f, 0f, -0.003937f, -0.012806f, 1.021092f, -0.004349f, 0f, -0.003937f,
-            -0.012806f, -0.043081f, 1.059824f, 0f, -0.003937f, 0f, 0f, 0f, 1f, 0f,
-        )
-        assertArrayEquals(webMezcla, mezcla, 1e-3f)
-    }
-
-    @Test
-    fun `una foto bien expuesta y gris casi no cambia`() {
-        // Degradado de grises de 0 a 255: niveles completos, sin dominante de color
-        val px = IntArray(256 * 8) { argb(it % 256, it % 256, it % 256) }
-        val m = FotoCatalogo.calcularMatriz(px)
-        val esperado = floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
-        for (i in m.indices) assertTrue("m[$i]=${m[i]}", abs(m[i] - esperado[i]) < 0.1f)
-    }
-
-    @Test
-    fun `corregir color conserva el alfa y mide solo sobre la prenda`() {
-        val px = IntArray(400) { if (it < 200) argb(200, 200, 200) else 0x00336699 }
-        val mascara = IntArray(400) { if (it < 200) 255 else 0 }
-        FotoCatalogo.corregirColor(px, mascara)
-        assertEquals(0x00, px[300] ushr 24) // el alfa de fuera no cambia
-        assertEquals(0xFF, px[0] ushr 24)
-        val g = px[0]
-        assertTrue(abs(rojo(g) - verde(g)) <= 2 && abs(verde(g) - azul(g)) <= 2) // un gris sigue gris
-    }
-
-    @Test
-    fun `con muy pocos pixeles de prenda no se toca el color`() {
-        val px = IntArray(1000) { argb(10, 20, 30) }
-        val copia = px.copyOf()
-        FotoCatalogo.corregirColor(px, IntArray(1000) { if (it < 50) 255 else 0 })
-        assertArrayEquals(copia, px)
+    fun `la mascara cambia solo el alfa y conserva los canales rgb`() {
+        val px = intArrayOf(argb(180, 25, 210), argb(14, 220, 91))
+        val rgbOriginal = px.map { it and 0x00FFFFFF }.toIntArray()
+        FotoCatalogo.aplicarMascara(px, intArrayOf(128, 0))
+        assertArrayEquals(rgbOriginal, px.map { it and 0x00FFFFFF }.toIntArray())
+        assertEquals(128, px[0] ushr 24)
+        assertEquals(0, px[1] ushr 24)
     }
 
     @Test

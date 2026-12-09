@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vbecerra.armarioia.ArmarioApp
 import com.vbecerra.armarioia.datos.Candidato
 import com.vbecerra.armarioia.datos.Clima
+import com.vbecerra.armarioia.datos.CoordenadasActuales
 import com.vbecerra.armarioia.datos.PedidoDia
 import com.vbecerra.armarioia.datos.PintaPlaneada
 import com.vbecerra.armarioia.datos.ReglasHoy
@@ -29,6 +30,7 @@ data class EstadoHoy(
     val clima: Clima? = null,
     val cargandoClima: Boolean = true,
     val errorClima: String? = null,
+    val ubicacionActual: CoordenadasActuales? = null,
     // pinta planeada en el calendario
     val planeadas: List<PintaPlaneada> = emptyList(),
     val puestas: Set<String> = emptySet(),
@@ -81,7 +83,6 @@ class HoyViewModel(private val repo: RepositorioHoy) : ViewModel() {
                 }
             }
             _estado.update { it.copy(saludo = "Hola, ${apodo.await()?.takeIf { a -> a.isNotBlank() } ?: "tú"}") }
-            cargarClima()
             planeadas.await()?.let { (pintas, puestas) ->
                 val rutas = pintas.flatMap { p ->
                     listOfNotNull(p.outfits?.vistaPath) + p.outfits?.prendas.orEmpty().mapNotNull { it.prendas?.fotoPath }
@@ -97,7 +98,7 @@ class HoyViewModel(private val repo: RepositorioHoy) : ViewModel() {
         _estado.update { it.copy(cargandoClima = true, errorClima = null) }
         trabajoClima = viewModelScope.launch {
             try {
-                val clima = repo.clima(_estado.value.ciudadDestino)
+                val clima = repo.clima(_estado.value.ciudadDestino, _estado.value.ubicacionActual)
                 _estado.update { it.copy(clima = clima, cargandoClima = false) }
             } catch (c: CancellationException) {
                 throw c
@@ -108,6 +109,11 @@ class HoyViewModel(private val repo: RepositorioHoy) : ViewModel() {
                 }
             }
         }
+    }
+
+    fun actualizarUbicacion(ubicacion: CoordenadasActuales?) {
+        _estado.update { it.copy(ubicacionActual = ubicacion) }
+        cargarClima()
     }
 
     private fun cambiar(f: (EstadoHoy) -> EstadoHoy) = _estado.update { f(it).copy(aviso = null) }
@@ -132,7 +138,7 @@ class HoyViewModel(private val repo: RepositorioHoy) : ViewModel() {
         _estado.update { it.copy(sugiriendo = true, aviso = null, sinCandidatos = null) }
         viewModelScope.launch {
             try {
-                val r = repo.sugerir(PedidoDia(e.fecha, e.animo, e.plan, e.saleDeNoche, e.ciudadDestino))
+                val r = repo.sugerir(PedidoDia(e.fecha, e.animo, e.plan, e.saleDeNoche, e.ciudadDestino, e.ubicacionActual))
                 val urls = runCatching { repo.firmar(r.candidatos.flatMap { c -> c.prendas.mapNotNull { it.fotoPath } }) }
                     .getOrDefault(emptyMap())
                 val sin = when {

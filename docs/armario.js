@@ -316,7 +316,7 @@ async function elegirFoto(input) {
   if (prefsFoto.auto) procesarFoto()
 }
 
-const ETAPAS = { fondo: 'Quitando el fondo…', color: 'Ajustando luz y color…' }
+const ETAPAS = { fondo: 'Quitando el fondo…', color: 'Conservando el color original…' }
 
 /** Quita el fondo y deja la foto de catálogo (en el navegador). Mientras tanto, Guardar queda deshabilitado. */
 async function procesarFoto() {

@@ -228,10 +228,10 @@ class PrendaViewModel(
         return bytes
     }
 
-    /** "✨ Mejorar foto": foto de catálogo en el teléfono (ML Kit + color). Mientras tanto, Guardar queda deshabilitado. */
+    /** "✨ Mejorar foto": recorta la prenda sin ajustar su color. Mientras tanto, Guardar queda deshabilitado. */
     fun mejorarFoto() {
         if (_estado.value.mejorando || _estado.value.planchando) return
-        _estado.update { it.copy(mejorando = true, estadoFoto = "Quitando el fondo…") }
+        _estado.update { it.copy(mejorando = true, estadoFoto = "Quitando el fondo sin alterar el color…") }
         trabajoMejora = viewModelScope.launch {
             try {
                 val original = asegurarOriginal() ?: return@launch _estado.update { it.copy(mejorando = false, estadoFoto = null) }

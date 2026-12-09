@@ -18,6 +18,14 @@ export interface Clima {
 
 const HORAS: Record<Franja['franja'], [number, number]> = { mañana: [6, 12], tarde: [12, 18], noche: [18, 24] }
 
+/** Índices del día; para hoy excluye las horas que ya terminaron en la zona del pronóstico. */
+export function indicesPronosticables(tiempos: string[], fecha: string, horaActual?: string): number[] {
+  const horaLimite = horaActual?.slice(0, 10) === fecha ? horaActual : undefined
+  return tiempos.map((t, i) => [t, i] as const)
+    .filter(([t]) => t.startsWith(fecha) && (!horaLimite || t >= horaLimite))
+    .map(([, i]) => i)
+}
+
 export async function geocodificar(ciudad: string): Promise<{ nombre: string; lat: number; lon: number } | null> {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(ciudad)}&count=1&language=es&format=json`
   const r = await fetch(url)
@@ -30,16 +38,18 @@ export async function geocodificar(ciudad: string): Promise<{ nombre: string; la
 /** Pronóstico de un día (fecha YYYY-MM-DD, por defecto hoy en la zona horaria del lugar) */
 export async function pronostico(lat: number, lon: number, ciudad: string, fecha?: string): Promise<Clima> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&hourly=temperature_2m,precipitation_probability&timezone=auto&forecast_days=7`
+    `&current=temperature_2m&hourly=temperature_2m,precipitation_probability&timezone=auto&forecast_days=7`
   const r = await fetch(url)
   if (!r.ok) throw new Error(`No se pudo consultar el clima (${r.status})`)
   const j = await r.json()
   const tiempos: string[] = j.hourly.time
   const temps: number[] = j.hourly.temperature_2m
   const lluvias: number[] = j.hourly.precipitation_probability
-  const dia = fecha ?? tiempos[0].slice(0, 10)
+  const horaActual: string | undefined = j.current?.time
+  if (!horaActual) throw new Error('El pronóstico no incluyó la hora local actual')
+  const dia = fecha ?? horaActual.slice(0, 10)
 
-  const idx = tiempos.map((t, i) => [t, i] as const).filter(([t]) => t.startsWith(dia))
+  const idx = indicesPronosticables(tiempos, dia, horaActual)
   if (!idx.length) throw new Error(`No hay pronóstico para ${dia} (solo 7 días hacia adelante)`)
 
   const resumen = (ids: number[]) => ({
@@ -48,11 +58,11 @@ export async function pronostico(lat: number, lon: number, ciudad: string, fecha
     lluvia_prob: Math.max(...ids.map((i) => lluvias[i] ?? 0)),
   })
 
-  const franjas: Franja[] = (Object.keys(HORAS) as Franja['franja'][]).map((f) => {
+  const franjas: Franja[] = (Object.keys(HORAS) as Franja['franja'][]).flatMap((f) => {
     const [desde, hasta] = HORAS[f]
-    const ids = idx.filter(([t]) => { const h = Number(t.slice(11, 13)); return h >= desde && h < hasta }).map(([, i]) => i)
-    return { franja: f, ...resumen(ids) }
+    const ids = idx.filter((i) => { const h = Number(tiempos[i].slice(11, 13)); return h >= desde && h < hasta })
+    return ids.length ? [{ franja: f, ...resumen(ids) }] : []
   })
-  const todo = resumen(idx.filter(([t]) => Number(t.slice(11, 13)) >= 6).map(([, i]) => i))
+  const todo = resumen(idx.filter((i) => Number(tiempos[i].slice(11, 13)) >= 6))
   return { ciudad, fecha: dia, ...todo, franjas }
 }

@@ -90,6 +90,8 @@ Las reglas de outfits viven en un solo lugar y las usan la web, el conector MCP 
 | `estilo.ts` | `pesoPinta`, `cargarEstilo` (igual que `docs/lib/estilo.js`) |
 | `planes.ts` | `PLANES` (igual que `docs/lib/calendario.js`), ajuste por ánimo y clima de referencia (igual que `docs/hoy.js`) |
 
+Open-Meteo recibe la ubicación actual al abrir Hoy, si la persona concede permiso; solo se usa para consultar el clima y no se guarda como coordenadas del perfil. Si no concede permiso o no hay ubicación disponible, se usa la ciudad guardada. En el pronóstico de hoy se descartan las horas que ya pasaron para que una lluvia prevista por la mañana no siga apareciendo como lluvia futura por la noche.
+
 En `_shared` solo se permiten imports relativos o `npm:` con versión exacta. Pruebas: `npx -y deno@2.9.6 test --allow-net supabase/functions/_shared supabase/functions/mcp`.
 
 `docs/lib/motor.js` y `docs/lib/clima.js` **se generan** desde `_shared` (no se editan a mano). Después de cambiar `motor.ts` o `clima.ts`, corre desde la raíz del repositorio:
@@ -385,3 +387,4 @@ La app nativa vive en `android/` (Kotlin, Jetpack Compose, Material 3, Navigatio
 - **APK firmada:** `.\gradlew.bat assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`. La llave (`armario-ia.jks`) y sus contraseñas están en `~/.armario/` (fuera del repositorio). Sin esa llave no se pueden publicar actualizaciones: guárdala también en otro lugar seguro.
 - **Paquete:** `com.vbecerra.armarioia` (distinto al de la app Expo, que hay que desinstalar una vez).
 - **Funciones que usa:** `sugerir`, `armar`, `analizar-prenda`, `planchar-prenda`, `vestir-pinta`, `asistente` y `eliminar-cuenta`. Después de cambiar `_shared`, vuelve a desplegar `mcp`, `sugerir` y `armar`.
+- **Google Calendar en Android:** se conecta desde Calendario con autorización explícita y permisos de solo lectura. Los eventos y el token se mantienen en memoria durante la sesión; no se guardan en Supabase ni en el teléfono. Para conectar, habilita Google Calendar API y configura en el mismo proyecto de Google Cloud un cliente OAuth de tipo Android con el paquete `com.vbecerra.armarioia` y las huellas SHA-1 de debug/release.

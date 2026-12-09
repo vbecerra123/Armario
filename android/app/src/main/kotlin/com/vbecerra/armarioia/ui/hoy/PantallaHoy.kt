@@ -1,10 +1,14 @@
 package com.vbecerra.armarioia.ui.hoy
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +36,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,12 +66,14 @@ import com.vbecerra.armarioia.datos.Franja
 import com.vbecerra.armarioia.datos.PintaPlaneada
 import com.vbecerra.armarioia.datos.PrendaCandidata
 import com.vbecerra.armarioia.datos.ReglasHoy
+import com.vbecerra.armarioia.datos.UbicacionActual
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
 import com.vbecerra.armarioia.ui.theme.Degradado
+import kotlinx.coroutines.launch
 
 /** Acciones de la pantalla (para mostrarla en Previews sin ViewModel). */
 class AccionesHoy(
@@ -98,6 +107,18 @@ fun PantallaHoy(
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
+    val alcance = rememberCoroutineScope()
+    val pedirUbicacion = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permisos ->
+        val concedido = permisos[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            permisos[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        alcance.launch { vm.actualizarUbicacion(if (concedido) UbicacionActual.obtener(contexto) else null) }
+    }
+    LaunchedEffect(Unit) {
+        val concedido = ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (concedido) alcance.launch { vm.actualizarUbicacion(UbicacionActual.obtener(contexto)) }
+        else pedirUbicacion.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+    }
     ContenidoHoy(
         estado = estado,
         acciones = AccionesHoy(
@@ -179,6 +200,9 @@ private fun TarjetaClima(estado: EstadoHoy) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(ReglasHoy.tituloClima(clima), color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             Text("${ReglasHoy.grados(clima.tempMin)} – ${ReglasHoy.grados(clima.tempMax)}", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        if (clima.ciudad == "Tu ubicación actual") {
+            Text("Ubicación usada solo para el clima; no se guarda.", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             clima.franjas.forEach { f -> FranjaClima(f, Modifier.weight(1f)) }

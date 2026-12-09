@@ -34,14 +34,20 @@ const MAX_BASE64 = 4_000_000 // ≈3 MB de imagen; la app manda ≈200–400 KB
 const PRESUPUESTO = 120_000 // la web espera 140 s
 const TIPOS = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
-const INSTRUCCIONES = `Edit this photo into a beautiful, clean catalog photo of the same clothing item or accessory.
+const INSTRUCCIONES = `Edit this photo into a clean catalog photo of the same clothing item or accessory.
+The source photo is the only authority for the garment's color. Color fidelity is the highest priority:
+preserve the exact original hue, shade, saturation, and color variation. Do not recolor, color-correct,
+white-balance, brighten, darken, desaturate, or enhance the garment's colors. Do not interpret the color
+from its name or from the background. Change only the garment's wrinkles and arrangement; preserve its
+original fabric appearance and natural color variation. If a wrinkle or fold is difficult to remove without
+changing the garment's color or details, keep it rather than inventing a replacement.
 Make the garment look freshly ironed and neatly presented:
 - Remove wrinkles, creases, crumples and fold marks; the fabric should look smooth, steamed and well cared for.
 - Arrange it neatly and symmetrically, front view, as if on an invisible mannequin or laid perfectly flat:
   collar, sleeves, straps and hem straight and aligned, natural drape.
 - Remove everything that is not the garment: background, hanger, hands, person, furniture, other objects.
 - Solid warm off-white background (#F4F1EC) with a very soft, natural shadow; garment centered, filling about 80% of the frame.
-- Soft, even studio lighting with a neutral white balance.
+- Soft, even studio lighting that does not alter the garment's original colors.
 Keep the garment IDENTICAL: same colors and shades, pattern, print, texture, material, logos, text, buttons, zippers,
 pockets, seams, length and proportions. Do not recolor, redesign, add or remove any detail. If there are several
 garments, keep only the main one. Return only the edited image.`
