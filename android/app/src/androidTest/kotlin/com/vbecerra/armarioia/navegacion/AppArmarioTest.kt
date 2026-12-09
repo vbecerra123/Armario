@@ -24,6 +24,6 @@ class AppArmarioTest {
         reglaCompose.onNodeWithText("Armario").performClick()
         reglaCompose.onNodeWithText("Mi armario").assertIsDisplayed()
         reglaCompose.onNodeWithContentDescription("Asistente").performClick()
-        reglaCompose.onNodeWithText("Esta sección llega en la Fase 8.").assertIsDisplayed()
+        reglaCompose.onNodeWithText("¿En qué te ayudo? Pregúntame por tu ropa, el clima o qué ponerte.").assertIsDisplayed()
     }
 }

@@ -14,13 +14,20 @@ class NavegacionTest {
     fun `hoy queda siempre en la base de la pila`() {
         assertEquals(listOf(Hoy), Navegacion.pilaPara(Seccion.HOY))
         assertEquals(listOf(Hoy, MiArmario), Navegacion.pilaPara(Seccion.ARMARIO))
-        assertEquals(listOf(Hoy, Ajustes), Navegacion.pilaPara(Seccion.AJUSTES))
+        assertEquals(listOf(Hoy, Armar(fecha = "2026-12-09")), Navegacion.pilaPara(Seccion.ARMAR, Armar(fecha = "2026-12-09")))
     }
 
     @Test
     fun `con el asistente abierto se marca la pestaña de abajo`() {
-        assertEquals(Seccion.ARMAR, Navegacion.seccionActual(listOf(Hoy, Armar, Asistente)))
-        assertEquals(Seccion.HOY, Navegacion.seccionActual(listOf(Hoy, Asistente)))
+        assertEquals(Seccion.ARMAR, Navegacion.seccionActual(listOf(Hoy, Armar(), Asistente())))
+        assertEquals(Seccion.HOY, Navegacion.seccionActual(listOf(Hoy, Asistente("hola"))))
         assertEquals(Seccion.HOY, Navegacion.seccionActual(emptyList()))
+    }
+
+    @Test
+    fun `una pestaña abierta con datos se sigue marcando`() {
+        assertEquals(Seccion.CALENDARIO, Navegacion.seccionActual(listOf(Hoy, Calendario("2026-12-09"))))
+        assertEquals(Seccion.ARMAR, Navegacion.seccionActual(listOf(Hoy, Armar(elegirPara = "2026-12-09", pestana = 1))))
+        assertEquals(Seccion.AJUSTES, Navegacion.seccionActual(listOf(Hoy, Ajustes, Historial)))
     }
 }

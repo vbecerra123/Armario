@@ -10,9 +10,12 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
+import io.ktor.utils.io.readUTF8Line
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -134,6 +137,40 @@ class ClienteIA(private val supabase: SupabaseClient) : ServicioIA {
             throw ErrorIA(objeto?.get("error")?.jsonPrimitive?.content ?: falla)
         }
         return objeto
+    }
+
+    /**
+     * Llama a una función que responde en NDJSON (una línea JSON por evento, como `asistente` con stream: true)
+     * y entrega cada línea a [alEvento] a medida que llega.
+     */
+    suspend fun flujo(funcion: String, cuerpo: JsonObject, sinRed: String, alEvento: suspend (JsonObject) -> Unit) {
+        val token = supabase.auth.currentAccessTokenOrNull() ?: throw ErrorIA("Tu sesión venció. Vuelve a entrar.")
+        try {
+            http.preparePost("${BuildConfig.SUPABASE_URL}/functions/v1/$funcion") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                contentType(ContentType.Application.Json)
+                setBody(cuerpo.toString())
+            }.execute { respuesta ->
+                if (!respuesta.status.isSuccess()) {
+                    val objeto = runCatching { json.parseToJsonElement(respuesta.bodyAsText()).jsonObject }.getOrNull()
+                    throw ErrorIA(objeto?.get("error")?.jsonPrimitive?.content ?: sinRed)
+                }
+                val canal = respuesta.bodyAsChannel()
+                while (true) {
+                    val linea = canal.readUTF8Line() ?: break
+                    if (linea.isBlank()) continue
+                    val evento = runCatching { json.parseToJsonElement(linea).jsonObject }.getOrNull() ?: continue
+                    alEvento(evento)
+                }
+            }
+        } catch (e: HttpRequestTimeoutException) {
+            throw ErrorIA("El asistente tardó demasiado. Intenta de nuevo.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw ErrorIA(sinRed)
+        }
     }
 
     private fun dataUrl(jpeg: ByteArray) = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)

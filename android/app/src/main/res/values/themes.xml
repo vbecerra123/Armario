@@ -8,7 +8,7 @@
     <!-- Pantalla de inicio: se queda mientras se carga la sesión guardada (sin parpadeo del login). -->
     <style name="Theme.ArmarioIA.Inicio" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/morado_marca</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_marca_frente</item>
         <item name="postSplashScreenTheme">@style/Theme.ArmarioIA</item>
     </style>
 </resources>

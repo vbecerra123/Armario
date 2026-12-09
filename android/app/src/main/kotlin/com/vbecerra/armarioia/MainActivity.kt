@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,9 +24,17 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { sesionVm.estado.value == EstadoSesion.Cargando }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val preferencias = (application as ArmarioApp).contenedor.preferencias
         setContent {
             val estado by sesionVm.estado.collectAsStateWithLifecycle()
-            ArmarioIATheme { RaizApp(estado = estado, onSalir = sesionVm::salir) }
+            // Apariencia elegida en Ajustes: automático (el del sistema), claro u oscuro.
+            val tema by preferencias.tema.collectAsState(initial = "sistema")
+            val oscuro = when (tema) {
+                "claro" -> false
+                "oscuro" -> true
+                else -> isSystemInDarkTheme()
+            }
+            ArmarioIATheme(darkTheme = oscuro) { RaizApp(estado = estado) }
         }
     }
 }

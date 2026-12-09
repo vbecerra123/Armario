@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono de la marca (el mismo de la app Expo: degradado y "A" blanca). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <background android:drawable="@drawable/ic_marca_fondo" />
+    <foreground android:drawable="@drawable/ic_marca_frente" />
+    <monochrome android:drawable="@drawable/ic_marca_mono" />
 </adaptive-icon>

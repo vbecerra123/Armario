@@ -1,0 +1,95 @@
+package com.vbecerra.armarioia.datos
+
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class OutfitCal(
+    val id: String,
+    val nombre: String = "",
+    @SerialName("vista_path") val vistaPath: String? = null,
+    @SerialName("outfit_prendas") val outfitPrendas: List<CapaPrenda> = emptyList(),
+) {
+    private val ordenCapa get() = mapOf("base" to 0, "abrigo" to 1, "calzado" to 2, "accesorio" to 3)
+    val prendas: List<PrendaDePinta>
+        get() = outfitPrendas.filter { it.prendas != null }.sortedBy { ordenCapa[it.capa] ?: 9 }.map { it.prendas!! }
+}
+
+@Serializable
+data class PlaneadaCal(
+    val id: String,
+    val fecha: String,
+    val momento: String? = null,
+    @SerialName("evento_id") val eventoId: String? = null,
+    val outfits: OutfitCal? = null,
+)
+
+@Serializable
+data class UsoCal(val id: String, val fecha: String, val outfits: OutfitCal? = null)
+
+/** Calendario: pintas planeadas (pintas_planeadas) y usadas (usos) de las semanas visibles del mes. */
+class RepositorioCalendario(private val supabase: SupabaseClient, private val armario: RepositorioArmario) {
+
+    // categoria y grupo no son columnas de prendas: vienen de la tabla categorias (como OUTFIT en docs/calendario.js)
+    private val outfit = "id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))"
+
+    suspend fun mes(desde: String, hasta: String): Pair<List<PlaneadaCal>, List<UsoCal>> {
+        val planeadas = supabase.from("pintas_planeadas").select(Columns.raw("id, fecha, momento, evento_id, outfits($outfit)")) {
+            filter { gte("fecha", desde); lte("fecha", hasta) }
+            order("creado", Order.ASCENDING)
+        }.decodeList<PlaneadaCal>()
+        val usadas = supabase.from("usos").select(Columns.raw("id, fecha, outfits($outfit)")) {
+            filter { gte("fecha", desde); lte("fecha", hasta) }
+            order("creado", Order.ASCENDING)
+        }.decodeList<UsoCal>()
+        return planeadas to usadas
+    }
+
+    suspend fun firmar(rutas: List<String>) = armario.firmar(rutas)
+
+    suspend fun ponerHoy(outfitId: String, hoy: String) {
+        supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy) })
+    }
+
+    /** "Quitar del día": la pinta sigue en Mis pintas. */
+    suspend fun quitar(planeadaId: String) {
+        supabase.from("pintas_planeadas").delete { filter { eq("id", planeadaId) } }
+    }
+}
+
+/** Fechas del mes (rango() en docs/calendario.js), probadas con pruebas unitarias. */
+object ReglasCalendario {
+    val DIAS_SEMANA = listOf("L", "M", "M", "J", "V", "S", "D")
+    private val es = java.util.Locale.forLanguageTag("es-CO")
+
+    /** Del primer lunes visible al último domingo visible del mes. */
+    fun rango(mes: YearMonth): Pair<LocalDate, LocalDate> {
+        val primero = mes.atDay(1)
+        val desde = primero.minusDays((primero.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
+        val ultimo = mes.atEndOfMonth()
+        val hasta = ultimo.plusDays((DayOfWeek.SUNDAY.value - ultimo.dayOfWeek.value).toLong())
+        return desde to hasta
+    }
+
+    fun dias(mes: YearMonth): List<LocalDate> {
+        val (desde, hasta) = rango(mes)
+        return generateSequence(desde) { it.plusDays(1) }.takeWhile { !it.isAfter(hasta) }.toList()
+    }
+
+    /** "diciembre de 2026" */
+    fun tituloMes(mes: YearMonth): String =
+        mes.format(java.time.format.DateTimeFormatter.ofPattern("MMMM 'de' yyyy", es))
+
+    /** "martes, 8 de diciembre · hoy" */
+    fun tituloDia(dia: String, hoy: String): String =
+        LocalDate.parse(dia).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", es)) + if (dia == hoy) " · hoy" else ""
+}

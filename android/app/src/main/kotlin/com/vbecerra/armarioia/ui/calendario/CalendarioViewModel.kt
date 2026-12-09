@@ -1,0 +1,135 @@
+package com.vbecerra.armarioia.ui.calendario
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vbecerra.armarioia.ArmarioApp
+import com.vbecerra.armarioia.datos.PlaneadaCal
+import com.vbecerra.armarioia.datos.ReglasCalendario
+import com.vbecerra.armarioia.datos.RepositorioCalendario
+import com.vbecerra.armarioia.datos.UsoCal
+import com.vbecerra.armarioia.datos.traducir
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class EstadoCalendario(
+    val hoy: String = "",
+    val mes: YearMonth = YearMonth.now(),
+    val elegido: String = "",
+    val cargando: Boolean = true,
+    val planeadas: List<PlaneadaCal> = emptyList(),
+    val usadas: List<UsoCal> = emptyList(),
+    val urls: Map<String, String> = emptyMap(),
+    val mensaje: String? = null,
+    val ocupado: Boolean = false,
+    val quitando: PlaneadaCal? = null,
+) {
+    val dias get() = ReglasCalendario.dias(mes)
+    fun planeadasDe(f: String) = planeadas.filter { it.fecha == f }
+    fun usadasDe(f: String) = usadas.filter { it.fecha == f }
+    val futuro get() = elegido >= hoy
+
+    /** Miniatura del día: la imagen de IA de la primera pinta planeada, o la primera foto de sus prendas. */
+    fun miniatura(f: String): String? {
+        val o = planeadasDe(f).firstOrNull()?.outfits ?: return null
+        return o.vistaPath?.let { urls[it] } ?: o.prendas.firstNotNullOfOrNull { p -> p.fotoPath?.let { urls[it] } }
+    }
+}
+
+class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?) : ViewModel() {
+
+    private val hoy = LocalDate.now(ZoneId.of("America/Bogota")).toString()
+    private val elegidoInicial = dia?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: hoy
+    private val _estado = MutableStateFlow(
+        EstadoCalendario(hoy = hoy, elegido = elegidoInicial, mes = YearMonth.from(LocalDate.parse(elegidoInicial))),
+    )
+    val estado: StateFlow<EstadoCalendario> = _estado.asStateFlow()
+    private var trabajo: Job? = null
+
+    init { cargar() }
+
+    fun cargar() {
+        trabajo?.cancel() // descarta la respuesta de un mes anterior si se cambia rápido
+        val (desde, hasta) = ReglasCalendario.rango(_estado.value.mes)
+        _estado.update { it.copy(cargando = true, mensaje = null) }
+        trabajo = viewModelScope.launch {
+            try {
+                val (planeadas, usadas) = repo.mes(desde.toString(), hasta.toString())
+                val rutas = (planeadas.map { it.outfits } + usadas.map { it.outfits })
+                    .flatMap { o -> listOfNotNull(o?.vistaPath) + o?.prendas.orEmpty().mapNotNull { it.fotoPath } }
+                    .distinct().filter { it !in _estado.value.urls }
+                val urls = if (rutas.isEmpty()) emptyMap() else runCatching { repo.firmar(rutas) }.getOrDefault(emptyMap())
+                _estado.update { it.copy(cargando = false, planeadas = planeadas, usadas = usadas, urls = it.urls + urls) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (err: Exception) {
+                val m = traducir(err)
+                _estado.update {
+                    it.copy(cargando = false,
+                        mensaje = if ("pintas_planeadas" in m) "Falta actualizar la base de datos (migración del calendario)." else m)
+                }
+            }
+        }
+    }
+
+    fun moverMes(n: Long) {
+        _estado.update { it.copy(mes = it.mes.plusMonths(n)) }
+        cargar()
+    }
+
+    fun elegir(f: String) = _estado.update { it.copy(elegido = f) }
+
+    fun ponerHoy(outfitId: String) {
+        if (_estado.value.ocupado) return
+        _estado.update { it.copy(ocupado = true) }
+        viewModelScope.launch {
+            try {
+                repo.ponerHoy(outfitId, hoy)
+                cargar()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (err: Exception) {
+                _estado.update { it.copy(mensaje = traducir(err)) }
+            } finally {
+                _estado.update { it.copy(ocupado = false) }
+            }
+        }
+    }
+
+    fun pedirQuitar(p: PlaneadaCal?) = _estado.update { it.copy(quitando = p) }
+
+    fun quitar() {
+        val p = _estado.value.quitando ?: return
+        _estado.update { it.copy(quitando = null, ocupado = true) }
+        viewModelScope.launch {
+            try {
+                repo.quitar(p.id)
+                cargar()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (err: Exception) {
+                _estado.update { it.copy(mensaje = traducir(err)) }
+            } finally {
+                _estado.update { it.copy(ocupado = false) }
+            }
+        }
+    }
+
+    fun vistaGenerada(ruta: String, url: String) = _estado.update { it.copy(urls = it.urls + (ruta to url)) }.also { cargar() }
+
+    companion object {
+        fun fabrica(dia: String?) = viewModelFactory {
+            initializer { CalendarioViewModel((this[APPLICATION_KEY] as ArmarioApp).contenedor.calendario, dia) }
+        }
+    }
+}

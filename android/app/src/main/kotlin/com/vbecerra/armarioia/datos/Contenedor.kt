@@ -33,7 +33,17 @@ class Contenedor(contexto: android.content.Context) {
 
     val hoy = RepositorioHoy(supabase, clienteFunciones, armario)
 
+    val pintas = RepositorioPintas(supabase, clienteFunciones, armario)
+
+    val vista = RepositorioVista(supabase, clienteFunciones)
+
+    val calendario = RepositorioCalendario(supabase, armario)
+
+    val asistente = RepositorioAsistente(supabase, clienteFunciones, armario)
+
+    val ajustes = RepositorioAjustes(supabase, clienteFunciones, armario)
+
     val preferencias = Preferencias(contexto.applicationContext)
 
-    val sesion: Sesion = SesionSupabase(supabase, alSalir = { armario.limpiar() })
+    val sesion: Sesion = SesionSupabase(supabase, alSalir = { armario.limpiar(); asistente.limpiar() })
 }

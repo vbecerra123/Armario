@@ -8,11 +8,29 @@ import kotlinx.serialization.Serializable
 // Destinos de la app. Las pestañas siguen el orden de SECCIONES en Armario/docs/app.js,
 // salvo el Asistente, que en la app se abre desde un botón arriba.
 @Serializable data object Hoy : NavKey
-@Serializable data object Calendario : NavKey
-@Serializable data object Armar : NavKey
+
+/** [dia]: el día que se abre (AAAA-MM-DD), como ?dia= en docs/calendario.html. */
+@Serializable data class Calendario(val dia: String? = null) : NavKey
+
+/**
+ * Armar mi pinta / Mis pintas. Desde el calendario llega el día (y el evento) para el que se arma,
+ * o [elegirPara] para escoger una pinta guardada para ese día. [pestana]: 0 = Armar, 1 = Mis pintas.
+ */
+@Serializable data class Armar(
+    val fecha: String? = null,
+    val momento: String? = null,
+    val evento: String? = null,
+    val plan: String? = null,
+    val elegirPara: String? = null,
+    val pestana: Int = 0,
+) : NavKey
+
 @Serializable data object MiArmario : NavKey
 @Serializable data object Ajustes : NavKey
-@Serializable data object Asistente : NavKey
+@Serializable data object Historial : NavKey
+
+/** [pregunta]: queda escrita para que la persona la revise y la envíe (nunca se envía sola). */
+@Serializable data class Asistente(val pregunta: String? = null) : NavKey
 
 /** Formulario de prenda: `prendaId` null = agregar una nueva. Ocupa toda la pantalla (sin pestañas). */
 @Serializable data class EditarPrenda(val prendaId: String? = null) : NavKey
@@ -20,22 +38,28 @@ import kotlinx.serialization.Serializable
 /** Pestañas de la barra inferior. */
 enum class Seccion(val destino: NavKey, val nombre: String, @param:DrawableRes val icono: Int) {
     HOY(Hoy, "Hoy", R.drawable.ic_hoy),
-    CALENDARIO(Calendario, "Calendario", R.drawable.ic_calendario),
-    ARMAR(Armar, "Armar", R.drawable.ic_armar),
+    CALENDARIO(Calendario(), "Calendario", R.drawable.ic_calendario),
+    ARMAR(Armar(), "Armar", R.drawable.ic_armar),
     ARMARIO(MiArmario, "Armario", R.drawable.ic_armario),
     AJUSTES(Ajustes, "Ajustes", R.drawable.ic_ajustes),
 }
 
 object Navegacion {
     /**
-     * Pila al tocar una pestaña: Hoy siempre queda en la base, así "atrás" desde otra pestaña vuelve a Hoy
-     * y "atrás" desde Hoy cierra la app.
+     * Pila al ir a una pestaña: Hoy siempre queda en la base, así "atrás" desde otra pestaña vuelve a Hoy
+     * y "atrás" desde Hoy cierra la app. [destino] permite abrir la pestaña con datos (un día, una fecha).
      */
-    fun pilaPara(seccion: Seccion): List<NavKey> =
-        if (seccion == Seccion.HOY) listOf(Hoy) else listOf(Hoy, seccion.destino)
+    fun pilaPara(seccion: Seccion, destino: NavKey = seccion.destino): List<NavKey> =
+        if (seccion == Seccion.HOY) listOf(Hoy) else listOf(Hoy, destino)
 
-    /** La pestaña que se marca: la del destino de pestaña más reciente en la pila. */
+    /** La pestaña que se marca: la del destino de pestaña más reciente en la pila (sin importar sus datos). */
     fun seccionActual(pila: List<NavKey>): Seccion =
-        pila.asReversed().firstNotNullOfOrNull { destino -> Seccion.entries.firstOrNull { it.destino == destino } }
-            ?: Seccion.HOY
+        pila.asReversed().firstNotNullOfOrNull { destino -> seccionDe(destino) } ?: Seccion.HOY
+
+    fun seccionDe(destino: NavKey): Seccion? = when (destino) {
+        is Calendario -> Seccion.CALENDARIO
+        is Armar -> Seccion.ARMAR
+        is Historial -> Seccion.AJUSTES
+        else -> Seccion.entries.firstOrNull { it.destino == destino }
+    }
 }

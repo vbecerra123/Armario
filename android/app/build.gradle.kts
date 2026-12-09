@@ -33,10 +33,29 @@ android {
     buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${propiedadLocal("SUPABASE_PUBLISHABLE_KEY")}\"")
   }
 
+  // Llave de firma: vive FUERA del repositorio (~/.armario/firma.properties apunta al .jks).
+  // Sin ese archivo, la APK release sale sin firmar (no rompe el build de quien clone el repo).
+  val firma = Properties().apply {
+    val archivo = File(System.getProperty("user.home"), ".armario/firma.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+  }
+  signingConfigs {
+    if (firma.getProperty("storeFile") != null) {
+      create("release") {
+        storeFile = File(firma.getProperty("storeFile"))
+        storePassword = firma.getProperty("storePassword")
+        keyAlias = firma.getProperty("keyAlias")
+        keyPassword = firma.getProperty("keyPassword")
+      }
+    }
+  }
+
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfigs.findByName("release")?.let { signingConfig = it }
     }
   }
   compileOptions {

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -19,6 +20,22 @@ interface PreferenciasFoto {
 
 class Preferencias(private val contexto: Context) : PreferenciasFoto {
     private val autoMejorarClave = booleanPreferencesKey("auto_mejorar_foto")
+    private val modoVistaClave = stringPreferencesKey("modo_vista")
+    private val temaClave = stringPreferencesKey("tema")
+
+    /** "Ver cómo se ve": el último modo elegido (como `armario-vista-modo` en la web). */
+    val modoVista: Flow<String> = contexto.almacen.data.map { it[modoVistaClave] ?: "maniqui" }
+    suspend fun cambiarModoVista(modo: String) { contexto.almacen.edit { it[modoVistaClave] = modo } }
+
+    private val detalleClave = stringPreferencesKey("detalle_asistente")
+
+    /** Asistente: respuestas "breve" (cortas, por defecto) o "detallada". */
+    val detalle: Flow<String> = contexto.almacen.data.map { it[detalleClave] ?: "breve" }
+    suspend fun cambiarDetalle(v: String) { contexto.almacen.edit { it[detalleClave] = v } }
+
+    /** Apariencia: "sistema", "claro" u "oscuro". */
+    val tema: Flow<String> = contexto.almacen.data.map { it[temaClave] ?: "sistema" }
+    suspend fun cambiarTema(tema: String) { contexto.almacen.edit { it[temaClave] = tema } }
 
     /** "Mejorar foto automáticamente": activada por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }

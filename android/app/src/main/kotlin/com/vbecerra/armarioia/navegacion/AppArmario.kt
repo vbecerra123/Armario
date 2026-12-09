@@ -25,14 +25,20 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.runtime.NavKey
 import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.EstadoSesion
+import com.vbecerra.armarioia.datos.ParaDia
+import com.vbecerra.armarioia.ui.ajustes.PantallaAjustes
+import com.vbecerra.armarioia.ui.ajustes.PantallaHistorial
+import com.vbecerra.armarioia.ui.armar.PantallaArmar
 import com.vbecerra.armarioia.ui.armario.PantallaArmario
 import com.vbecerra.armarioia.ui.armario.PantallaPrenda
+import com.vbecerra.armarioia.ui.asistente.PantallaAsistente
+import com.vbecerra.armarioia.ui.calendario.PantallaCalendario
 import com.vbecerra.armarioia.ui.hoy.PantallaHoy
 import com.vbecerra.armarioia.ui.componentes.LogoMarca
 import com.vbecerra.armarioia.ui.login.PantallaLogin
-import com.vbecerra.armarioia.ui.pantallas.PantallaAjustesTemporal
 import com.vbecerra.armarioia.ui.pantallas.PantallaPendiente
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
 
@@ -41,31 +47,36 @@ import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
  * Mientras carga, no se dibuja nada: la pantalla de inicio del sistema sigue visible (ver MainActivity).
  */
 @Composable
-fun RaizApp(estado: EstadoSesion, onSalir: () -> Unit) {
+fun RaizApp(estado: EstadoSesion) {
     when (estado) {
         EstadoSesion.Cargando -> Unit
         EstadoSesion.Fuera -> PantallaLogin()
         // La pila de navegación vive dentro de esta rama: al salir y volver a entrar se empieza en Hoy.
-        is EstadoSesion.Dentro -> AppArmario(correo = estado.correo, onSalir = onSalir)
+        is EstadoSesion.Dentro -> AppArmario()
     }
 }
 
 /** La app con sesión: cabecera, contenido según la pila de navegación y barra de pestañas. */
 @Composable
-fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
+fun AppArmario() {
     val pila = rememberNavBackStack(Hoy)
-    val irA: (Seccion) -> Unit = { seccion ->
-        val nueva = Navegacion.pilaPara(seccion)
+    /** Ir a una pestaña (opcionalmente con datos: un día, una fecha para armar). */
+    val irA: (Seccion, NavKey) -> Unit = { seccion, destino ->
+        val nueva = Navegacion.pilaPara(seccion, destino)
         if (pila.toList() != nueva) {
             pila.addAll(nueva)                      // primero se agrega, para que la pila nunca quede vacía
             repeat(pila.size - nueva.size) { pila.removeAt(0) }
         }
     }
+    val abrirAsistente: (String?) -> Unit = { pregunta ->
+        if (pila.lastOrNull() is Asistente) pila.removeLastOrNull()
+        pila.add(Asistente(pregunta))
+    }
 
     MarcoApp(
         seccionActual = Navegacion.seccionActual(pila),
-        onSeccion = irA,
-        onAsistente = { if (pila.lastOrNull() != Asistente) pila.add(Asistente) },
+        onSeccion = { irA(it, it.destino) },
+        onAsistente = { if (pila.lastOrNull() !is Asistente) pila.add(Asistente()) },
         // El formulario de prenda ocupa toda la pantalla (tiene su propia barra con "atrás").
         mostrarBarras = pila.lastOrNull() !is EditarPrenda,
     ) { modifier ->
@@ -81,13 +92,26 @@ fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
             entryProvider = entryProvider {
                 entry<Hoy> {
                     PantallaHoy(
-                        // El asistente recibe la pregunta en la Fase 8; por ahora solo se abre.
-                        onAsistente = { _ -> if (pila.lastOrNull() != Asistente) pila.add(Asistente) },
-                        onCalendario = { irA(Seccion.CALENDARIO) },
+                        onAsistente = abrirAsistente,
+                        onCalendario = { irA(Seccion.CALENDARIO, Calendario()) },
                     )
                 }
-                entry<Calendario> { PantallaPendiente("Calendario", fase = 7) }
-                entry<Armar> { PantallaPendiente("Armar mi pinta", fase = 6) }
+                entry<Calendario> { d ->
+                    PantallaCalendario(
+                        dia = d.dia,
+                        onArmarPara = { fecha -> irA(Seccion.ARMAR, Armar(fecha = fecha)) },
+                        onElegirDeMisPintas = { fecha -> irA(Seccion.ARMAR, Armar(elegirPara = fecha, pestana = 1)) },
+                    )
+                }
+                entry<Armar> { a ->
+                    PantallaArmar(
+                        para = ParaDia(a.fecha, a.momento, a.evento, a.plan),
+                        elegirPara = a.elegirPara,
+                        pestanaInicial = a.pestana,
+                        onVerCalendario = { fecha -> irA(Seccion.CALENDARIO, Calendario(fecha)) },
+                        onAgregarPrendas = { irA(Seccion.ARMARIO, MiArmario) },
+                    )
+                }
                 entry<MiArmario> {
                     PantallaArmario(
                         onAgregar = { pila.add(EditarPrenda()) },
@@ -97,8 +121,11 @@ fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
                 entry<EditarPrenda> { destino ->
                     PantallaPrenda(prendaId = destino.prendaId, onCerrar = { if (pila.lastOrNull() is EditarPrenda) pila.removeLastOrNull() })
                 }
-                entry<Ajustes> { PantallaAjustesTemporal(correo = correo, onSalir = onSalir) }
-                entry<Asistente> { PantallaPendiente("Asistente", fase = 8) }
+                entry<Ajustes> {
+                    PantallaAjustes(onAsistente = { abrirAsistente(null) }, onHistorial = { pila.add(Historial) })
+                }
+                entry<Historial> { PantallaHistorial() }
+                entry<Asistente> { a -> PantallaAsistente(pregunta = a.pregunta) }
             },
         )
     }
