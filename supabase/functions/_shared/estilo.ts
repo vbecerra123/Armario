@@ -17,6 +17,22 @@ export function pesoPinta(o: PintaHistorial): number {
   return Math.min(usos, 3) + (o.favorito ? 1.5 : 0) + (o.origen === 'manual' ? 0.5 : 0) - rechazos * 1.5
 }
 
+/** describirEstilo() de docs/lib/estilo.js: "Sueles combinar negro con camel…". Vacío si no hay historial. */
+export function describirEstilo(estilo: Estilo | null | undefined): string {
+  if (!estilo?.pintas) return ''
+  const pares = Object.entries(estilo.colores).sort((a, b) => b[1] - a[1])
+  const gusta = pares.filter(([, v]) => v >= 1).slice(0, 4).map(([k]) => k.replace('|', ' con '))
+  const no = pares.filter(([, v]) => v <= -1).slice(-3).map(([k]) => k.replace('|', ' con '))
+  const partes: string[] = []
+  if (gusta.length) partes.push(`Sueles combinar ${gusta.join(', ')}.`)
+  if (no.length) partes.push(`No te ha gustado ${no.join(', ')}.`)
+  if (estilo.formalidad !== null) {
+    const nivel = ['', 'muy casual', 'casual', 'smart casual', 'formal', 'de gala'][Math.round(estilo.formalidad)]
+    partes.push(`Tu nivel habitual es ${nivel}.`)
+  }
+  return partes.join(' ')
+}
+
 type PrendaEstilo = { id: string; colores: string[]; formalidad: number }
 type Fila = PintaHistorial & { outfit_prendas?: { prendas: PrendaEstilo | null }[] | null }
 

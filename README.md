@@ -107,6 +107,13 @@ Arma las sugerencias de la pantalla Hoy en el servidor, con las mismas reglas qu
 npx supabase functions deploy sugerir --no-verify-jwt
 ```
 
+#### Función `armar` (app Android)
+"Armar mi pinta" con las mismas reglas que `docs/armar.js` (`_shared/armar.ts`). Acciones: `paso` (las prendas de un grupo ordenadas, con la marca "✨ Combina"), `analisis` (el análisis con reglas y la pregunta para la IA) y `estilo` ("Lo que he aprendido de tu estilo"). Exige sesión y respeta RLS.
+
+```bash
+npx supabase functions deploy armar --no-verify-jwt
+```
+
 ### 6. Probar
 1. Abre tu web, crea tu cuenta y entra. Te mostrará la URL del conector.
 2. En **claude.ai** (en la web o en la app de escritorio): **Configuración › Conectores › Agregar conector personalizado**. Ponle de nombre *Armario* y pega la URL.
@@ -369,5 +376,12 @@ npx supabase functions deploy vestir-pinta --use-api
 - Open-Meteo no necesita llave. GitHub Pages es gratis para repositorios públicos.
 - La función OAuth 2.1 de Supabase está en beta y es gratis durante la beta.
 
-## Siguiente: fase 2
-La APK con Expo, usando la misma cuenta de Supabase: login que se mantiene iniciado, armario con fotos en Drive, pantalla "Hoy" con clima y sugerencias. `motor.ts` y `clima.ts` se reutilizan tal cual.
+## App Android (Kotlin)
+La app nativa vive en `android/` (Kotlin, Jetpack Compose, Material 3, Navigation 3, supabase-kt). Usa la misma cuenta, las mismas tablas y las mismas reglas que la web: las sugerencias (`sugerir`) y "Armar mi pinta" (`armar`) se calculan en Edge Functions con el código de `supabase/functions/_shared`. La guía completa está en `android/CLAUDE.md`.
+
+- **Abrir y correr:** en Android Studio, *File › Open* → la carpeta `android/`, y ▶.
+- **Datos de Supabase:** en `android/local.properties` (no se sube a Git) van `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`, copiados de `docs/config.js`.
+- **Compilar y probar:** desde `android/`, `.\gradlew.bat assembleDebug testDebugUnitTest`.
+- **APK firmada:** `.\gradlew.bat assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`. La llave (`armario-ia.jks`) y sus contraseñas están en `~/.armario/` (fuera del repositorio). Sin esa llave no se pueden publicar actualizaciones: guárdala también en otro lugar seguro.
+- **Paquete:** `com.vbecerra.armarioia` (distinto al de la app Expo, que hay que desinstalar una vez).
+- **Funciones que usa:** `sugerir`, `armar`, `analizar-prenda`, `planchar-prenda`, `vestir-pinta`, `asistente` y `eliminar-cuenta`. Después de cambiar `_shared`, vuelve a desplegar `mcp`, `sugerir` y `armar`.

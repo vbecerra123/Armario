@@ -30,3 +30,8 @@ verify_jwt = false # la función valida la sesión con /auth/v1/user
 # Valida la sesión ella misma (withSupabase auth 'user', con RLS) y maneja CORS. Usa las reglas de _shared.
 verify_jwt = false
 import_map = "./functions/sugerir/deno.json"
+
+[functions.armar]
+# Valida la sesión ella misma (withSupabase auth 'user', con RLS) y maneja CORS. Reglas de _shared/armar.ts.
+verify_jwt = false
+import_map = "./functions/armar/deno.json"
