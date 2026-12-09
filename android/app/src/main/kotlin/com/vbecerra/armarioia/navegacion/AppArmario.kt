@@ -29,6 +29,7 @@ import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.EstadoSesion
 import com.vbecerra.armarioia.ui.armario.PantallaArmario
 import com.vbecerra.armarioia.ui.armario.PantallaPrenda
+import com.vbecerra.armarioia.ui.hoy.PantallaHoy
 import com.vbecerra.armarioia.ui.componentes.LogoMarca
 import com.vbecerra.armarioia.ui.login.PantallaLogin
 import com.vbecerra.armarioia.ui.pantallas.PantallaAjustesTemporal
@@ -53,16 +54,17 @@ fun RaizApp(estado: EstadoSesion, onSalir: () -> Unit) {
 @Composable
 fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
     val pila = rememberNavBackStack(Hoy)
+    val irA: (Seccion) -> Unit = { seccion ->
+        val nueva = Navegacion.pilaPara(seccion)
+        if (pila.toList() != nueva) {
+            pila.addAll(nueva)                      // primero se agrega, para que la pila nunca quede vacía
+            repeat(pila.size - nueva.size) { pila.removeAt(0) }
+        }
+    }
 
     MarcoApp(
         seccionActual = Navegacion.seccionActual(pila),
-        onSeccion = { seccion ->
-            val nueva = Navegacion.pilaPara(seccion)
-            if (pila.toList() != nueva) {
-                pila.addAll(nueva)                      // primero se agrega, para que la pila nunca quede vacía
-                repeat(pila.size - nueva.size) { pila.removeAt(0) }
-            }
-        },
+        onSeccion = irA,
         onAsistente = { if (pila.lastOrNull() != Asistente) pila.add(Asistente) },
         // El formulario de prenda ocupa toda la pantalla (tiene su propia barra con "atrás").
         mostrarBarras = pila.lastOrNull() !is EditarPrenda,
@@ -77,7 +79,13 @@ fun AppArmario(correo: String? = null, onSalir: () -> Unit = {}) {
                 rememberViewModelStoreNavEntryDecorator(),
             ),
             entryProvider = entryProvider {
-                entry<Hoy> { PantallaPendiente("Hoy", fase = 5) }
+                entry<Hoy> {
+                    PantallaHoy(
+                        // El asistente recibe la pregunta en la Fase 8; por ahora solo se abre.
+                        onAsistente = { _ -> if (pila.lastOrNull() != Asistente) pila.add(Asistente) },
+                        onCalendario = { irA(Seccion.CALENDARIO) },
+                    )
+                }
                 entry<Calendario> { PantallaPendiente("Calendario", fase = 7) }
                 entry<Armar> { PantallaPendiente("Armar mi pinta", fase = 6) }
                 entry<MiArmario> {

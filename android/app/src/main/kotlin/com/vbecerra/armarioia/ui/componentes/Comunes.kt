@@ -1,0 +1,89 @@
+package com.vbecerra.armarioia.ui.componentes
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vbecerra.armarioia.ui.theme.Degradado
+
+/** `button.primario` de la web: degradado de la marca, con indicador mientras carga. */
+@Composable
+fun BotonDegradado(
+    texto: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cargando: Boolean = false,
+    habilitado: Boolean = true,
+) {
+    Button(
+        onClick = onClick, enabled = habilitado,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+            contentColor = Color.White, disabledContentColor = Color.White,
+        ),
+        border = BorderStroke(0.dp, Color.Transparent),
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .alpha(if (habilitado) 1f else 0.6f)
+            .background(Degradado, MaterialTheme.shapes.small),
+    ) {
+        if (cargando) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+}
+
+/** `.tarjeta` de la web: fondo de tarjeta, borde suave y radio 20. */
+@Composable
+fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = contenido,
+    )
+}
+
+/** `.chip` de la web: marcado con el color de la marca. */
+@Composable
+fun Chip(texto: String, marcado: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = marcado,
+        onClick = onClick,
+        label = { Text(texto) },
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        modifier = modifier,
+    )
+}

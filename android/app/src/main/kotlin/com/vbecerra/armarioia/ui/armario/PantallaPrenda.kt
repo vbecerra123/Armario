@@ -87,6 +87,7 @@ import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.datos.Categoria
 import com.vbecerra.armarioia.datos.Ocasion
+import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
 import com.vbecerra.armarioia.ui.theme.Degradado
@@ -537,29 +538,6 @@ private fun coloresChip() = FilterChipDefaults.filterChipColors(
 
 @Composable
 private fun bordeSuave() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant)
-
-@Composable
-private fun BotonDegradado(texto: String, cargando: Boolean, habilitado: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(
-        onClick = onClick, enabled = habilitado,
-        shape = MaterialTheme.shapes.small,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-            contentColor = Color.White, disabledContentColor = Color.White,
-        ),
-        border = BorderStroke(0.dp, Color.Transparent),
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .alpha(if (habilitado) 1f else 0.6f)
-            .background(Degradado, MaterialTheme.shapes.small),
-    ) {
-        if (cargando) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-    }
-}
 
 private val categoriasEjemplo = listOf(Categoria(9, "jean", "inferior"), Categoria(2, "camisa", "superior"))
 private val ocasionesEjemplo = listOf(Ocasion(1, "diario"), Ocasion(2, "oficina"), Ocasion(3, "universidad"), Ocasion(4, "cita"))

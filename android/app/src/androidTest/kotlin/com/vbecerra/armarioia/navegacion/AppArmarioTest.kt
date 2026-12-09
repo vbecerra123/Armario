@@ -20,7 +20,7 @@ class AppArmarioTest {
     fun cambiaDePestanaYAbreElAsistente() {
         reglaCompose.setContent { ArmarioIATheme { AppArmario() } }
 
-        reglaCompose.onNodeWithText("Esta sección llega en la Fase 5.").assertIsDisplayed()
+        reglaCompose.onNodeWithText("¿Cómo va tu día?").assertIsDisplayed()
         reglaCompose.onNodeWithText("Armario").performClick()
         reglaCompose.onNodeWithText("Mi armario").assertIsDisplayed()
         reglaCompose.onNodeWithContentDescription("Asistente").performClick()

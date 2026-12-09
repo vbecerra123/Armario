@@ -71,7 +71,7 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
     }
 
     /** URLs firmadas de 1 hora, pedidas en lote con createSignedUrls. */
-    private suspend fun firmar(rutas: List<String>): Map<String, String> {
+    suspend fun firmar(rutas: List<String>): Map<String, String> {
         val unicas = rutas.distinct()
         if (unicas.isEmpty()) return emptyMap()
         return supabase.storage.from(BUCKET).createSignedUrls(1.hours, unicas)

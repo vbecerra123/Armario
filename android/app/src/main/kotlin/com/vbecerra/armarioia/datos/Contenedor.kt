@@ -28,7 +28,10 @@ class Contenedor(contexto: android.content.Context) {
 
     val armario = RepositorioArmario(supabase)
 
-    val ia: ServicioIA = ClienteIA(supabase)
+    private val clienteFunciones = ClienteIA(supabase)
+    val ia: ServicioIA = clienteFunciones
+
+    val hoy = RepositorioHoy(supabase, clienteFunciones, armario)
 
     val preferencias = Preferencias(contexto.applicationContext)
 

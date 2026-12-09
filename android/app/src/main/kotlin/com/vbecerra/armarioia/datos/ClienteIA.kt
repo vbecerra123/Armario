@@ -110,7 +110,8 @@ class ClienteIA(private val supabase: SupabaseClient) : ServicioIA {
         throw ErrorIA(SIN_CONEXION)
     }
 
-    private suspend fun llamar(funcion: String, cuerpo: JsonObject, sinRed: String, falla: String): JsonObject {
+    /** Llama a cualquier Edge Function con la sesión de la persona. Errores → [ErrorIA] con el mensaje en español. */
+    suspend fun llamar(funcion: String, cuerpo: JsonObject, sinRed: String = SIN_CONEXION, falla: String = ALGO_SALIO_MAL): JsonObject {
         val token = supabase.auth.currentAccessTokenOrNull() ?: throw ErrorIA("Tu sesión venció. Vuelve a entrar.")
         val respuesta = try {
             http.post("${BuildConfig.SUPABASE_URL}/functions/v1/$funcion") {
