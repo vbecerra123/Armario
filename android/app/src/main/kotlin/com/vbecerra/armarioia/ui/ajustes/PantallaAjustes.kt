@@ -52,7 +52,6 @@ import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
-import com.vbecerra.armarioia.ui.theme.Degradado
 import kotlinx.coroutines.launch
 
 /** Ajustes (docs/ajustes.html): las mismas tarjetas que la web. */
@@ -91,8 +90,8 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         item {
             Tarjeta {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(56.dp).background(Degradado, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(e.nombre.trim().take(1).uppercase().ifEmpty { "·" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+                    Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(e.nombre.trim().take(1).uppercase().ifEmpty { "·" }, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                     }
                     Column {
                         Text(if (e.cargando) "Cargando…" else e.nombre, style = MaterialTheme.typography.titleLarge)
@@ -104,7 +103,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Perfil
         item {
             Tarjeta {
-                Titulo("👤", "Perfil")
+                Titulo("Perfil")
                 Campo("Apodo", e.apodo, vm::apodo, "¿Cómo te llamamos?")
                 Campo("Ciudad (para el clima)", e.ciudad, vm::ciudad, "Ej. Bogotá…")
                 Campo("Tu estilo (con tus palabras: el asistente lo tiene en cuenta)", e.estilo, vm::estilo,
@@ -116,7 +115,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Colores
         item {
             Tarjeta {
-                Titulo("🎨", "Colores")
+                Titulo("Colores")
                 Etiqueta("Me encantan")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     (Catalogos.COLORES.map { it.first } + e.favoritos.filter { Catalogos.muestra(it) == null }).forEach { c ->
@@ -136,7 +135,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Apariencia
         item {
             Tarjeta {
-                Titulo("✨", "Apariencia")
+                Titulo("Apariencia")
                 Etiqueta("Tema")
                 Segmentado(listOf("sistema" to "Automático", "claro" to "Claro", "oscuro" to "Oscuro"), e.tema) { vm.tema(it) }
                 Text("Se guarda en este teléfono.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -145,7 +144,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Asistente
         item {
             Tarjeta {
-                Titulo("🤖", "Asistente")
+                Titulo("Asistente")
                 Dato("Estado", e.estadoAsistente)
                 Etiqueta("Respuestas")
                 Segmentado(listOf("breve" to "Cortas", "detallada" to "Detalladas"), e.detalle) { vm.detalle(it) }
@@ -155,12 +154,12 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Claude
         item {
             Tarjeta {
-                Titulo("🔌", "Conectar con Claude")
+                Titulo("Conectar con Claude")
                 Text("Usa tu armario también desde claude.ai, en el computador o el celular.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(urlMcp, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.extraSmall).padding(10.dp))
                 OutlinedButton({ copiar(contexto, urlMcp); avisoCopia = "Copiado" }, shape = MaterialTheme.shapes.small) { Text("Copiar URL del conector") }
-                avisoCopia?.let { Text(it, color = Color(0xFF059669), style = MaterialTheme.typography.bodySmall) }
+                avisoCopia?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
                 Text("1. En claude.ai: Configuración › Conectores › Agregar conector personalizado.\n" +
                     "2. Nombre: Armario. Pega la URL y pulsa Conectar.\n" +
                     "3. Entra con esta misma cuenta y pulsa Permitir.", style = MaterialTheme.typography.bodyMedium)
@@ -169,7 +168,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         // Cuenta
         item {
             Tarjeta {
-                Titulo("🔒", "Cuenta y seguridad")
+                Titulo("Cuenta y seguridad")
                 Dato("Correo", e.correo)
                 Dato("Entraste con", e.proveedor)
                 Dato("Miembro desde", e.desde)
@@ -191,7 +190,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
         item {
             var verEliminar by rememberSaveable { mutableStateOf(false) }
             Tarjeta {
-                Titulo("📦", "Tus datos")
+                Titulo("Tus datos")
                 Dato("Prendas", e.resumen?.prendas?.toString() ?: "–")
                 Dato("Outfits usados", e.resumen?.usos?.toString() ?: "–")
                 Dato("Favoritas", e.resumen?.favoritas?.toString() ?: "–")
@@ -221,11 +220,8 @@ private fun copiar(contexto: Context, texto: String) {
     (contexto.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("URL del conector", texto))
 }
 
-@Composable private fun Titulo(icono: String, texto: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(icono, fontSize = 22.sp); Text(texto, style = MaterialTheme.typography.titleLarge)
-    }
-}
+@Composable private fun Titulo(texto: String) =
+    Text(texto, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
 
 @Composable private fun Etiqueta(t: String) = Text(t, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -242,7 +238,7 @@ private fun copiar(contexto: Context, texto: String) {
 }
 
 @Composable private fun Aviso(e: EstadoAjustes, tarjeta: String) {
-    e.avisos[tarjeta]?.let { (texto, ok) -> Text(texto, color = if (ok) Color(0xFF059669) else MaterialTheme.colorScheme.error) }
+    e.avisos[tarjeta]?.let { (texto, ok) -> Text(texto, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
 }
 
 @Composable private fun Segmentado(opciones: List<Pair<String, String>>, valor: String, onElegir: (String) -> Unit) {

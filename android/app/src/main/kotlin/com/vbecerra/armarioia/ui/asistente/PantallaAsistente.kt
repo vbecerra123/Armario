@@ -48,7 +48,6 @@ import com.vbecerra.armarioia.ui.armar.ReglasArmar
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
-import com.vbecerra.armarioia.ui.theme.Degradado
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -150,7 +149,10 @@ private fun Burbuja(m: MensajeChat, urls: Map<String, String>) {
             Modifier
                 .widthIn(max = 320.dp)
                 .clip(forma)
-                .then(if (m.deMi) Modifier.background(Degradado) else Modifier.background(MaterialTheme.colorScheme.surfaceContainer))
+                .then(
+                    if (m.deMi) Modifier.background(MaterialTheme.colorScheme.primary)
+                    else Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(if (m.deMi) m.texto else ReglasArmar.textoPlano(m.texto), color = if (m.deMi) Color.White else MaterialTheme.colorScheme.onSurface)

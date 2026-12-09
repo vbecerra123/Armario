@@ -54,6 +54,8 @@ class ErrorIA(mensaje: String) : Exception(mensaje)
 interface ServicioIA {
     /** "Llenar datos con IA": JPEG de ~768 px → sugerencia. No guarda nada. */
     suspend fun analizar(jpeg768: ByteArray): SugerenciaIA
+    /** "Mejorar foto" manual: JPEGs de ~1024 px y máx. 500 px → prenda reconstruida y fondo limpio. */
+    suspend fun mejorar(jpeg1024: ByteArray, jpeg500: ByteArray): ByteArray
     /** "Planchar con IA": JPEG de ~1024 px y otro de máx. 500 px → imagen (bytes). No guarda nada. */
     suspend fun planchar(jpeg1024: ByteArray, jpeg500: ByteArray): ByteArray
     /** Descarga una foto ya guardada (URL firmada), para mejorarla o analizarla. */
@@ -87,17 +89,25 @@ class ClienteIA(private val supabase: SupabaseClient) : ServicioIA {
         return json.decodeFromJsonElement(SugerenciaIA.serializer(), s)
     }
 
-    override suspend fun planchar(jpeg1024: ByteArray, jpeg500: ByteArray): ByteArray {
+    override suspend fun mejorar(jpeg1024: ByteArray, jpeg500: ByteArray): ByteArray =
+        editarFoto(jpeg1024, jpeg500, "mejorar")
+
+    override suspend fun planchar(jpeg1024: ByteArray, jpeg500: ByteArray): ByteArray =
+        editarFoto(jpeg1024, jpeg500, "planchar")
+
+    private suspend fun editarFoto(jpeg1024: ByteArray, jpeg500: ByteArray, modo: String): ByteArray {
+        val accion = if (modo == "mejorar") "mejorar" else "planchar"
         val r = llamar(
             "planchar-prenda",
             buildJsonObject {
+                put("modo", modo)
                 put("imagen", dataUrl(jpeg1024))
                 put("imagen_pequena", dataUrl(jpeg500)) // Cloudflare pide una entrada menor de 512×512
             },
-            sinRed = "No pude conectarme con la IA. Intenta de nuevo.",
-            falla = "La IA no pudo planchar la foto. Intenta de nuevo.",
+            sinRed = "No pude conectarme con la IA para $accion la foto. Intenta de nuevo.",
+            falla = "La IA no pudo $accion la foto. Intenta de nuevo.",
         )
-        val imagen = r["imagen"]?.jsonPrimitive?.content ?: throw ErrorIA("La IA no pudo planchar la foto. Intenta de nuevo.")
+        val imagen = r["imagen"]?.jsonPrimitive?.content ?: throw ErrorIA("La IA no pudo $accion la foto. Intenta de nuevo.")
         return Base64.getDecoder().decode(imagen)
     }
 

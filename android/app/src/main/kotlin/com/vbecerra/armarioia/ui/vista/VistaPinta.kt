@@ -40,7 +40,7 @@ data class PiezaVista(val grupo: String, val nombre: String, val colores: List<S
 
 /**
  * Bloque "Ver cómo se ve" (montarVista en docs/lib/vista.js): la imagen hecha con IA (si ya existe, sin volver a generarla),
- * el modo (En maniquí, Puesta · mujer, Puesta · hombre, Juntas) y el botón "✨ Ver cómo se ve junta" / "🔄 Generar otra vez".
+ * el modo (En maniquí, Puesta · mujer, Puesta · hombre, Juntas) y el botón "Ver cómo se ve junta" / "Generar otra vez".
  * [asegurarOutfit] crea la pinta si aún no está guardada (en Armar) y devuelve su id.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,7 +97,7 @@ fun VistaPinta(
                         }
                     }
                 },
-            ) { Text(if (url != null) "🔄 Generar otra vez" else "✨ Ver cómo se ve junta") }
+            ) { Text(if (url != null) "Generar otra vez" else "Ver cómo se ve junta") }
             if (generando) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         if (generando) Text("La IA está juntando tu pinta… (unos 20 segundos)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

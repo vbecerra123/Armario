@@ -47,7 +47,7 @@
         </div>
         <p class="ayuda" id="estado-foto" aria-live="polite"></p>
         <div class="fila-botones" id="acciones-foto" hidden>
-          <button type="button" class="secundario" id="btn-mejorar">✨ Mejorar foto</button>
+          <button type="button" class="secundario" id="btn-mejorar">✨ Mejorar con IA</button>
           <button type="button" class="secundario" id="btn-planchar">👔 Planchar con IA</button>
           <button type="button" class="secundario" id="btn-rellenar">🪄 Llenar datos con IA</button>
         </div>
@@ -61,9 +61,10 @@
           </label>
         </div>
         <div class="opciones-foto">
-          <label class="check"><input type="checkbox" id="auto-mejorar" checked> Mejorar foto automáticamente</label>
+          <label class="check"><input type="checkbox" id="auto-mejorar" checked> Quitar fondo automáticamente en este dispositivo</label>
           <button type="button" class="enlace" id="btn-liviano" aria-pressed="false">Modo liviano</button>
         </div>
+        <p class="ayuda">La mejora automática solo quita el fondo localmente. Los botones de IA envían la foto al proveedor configurado.</p>
       </div>
 
       <label>Nombre<input name="nombre" maxlength="120" autocomplete="off" placeholder="Ej. Jean azul clásico…" required></label>

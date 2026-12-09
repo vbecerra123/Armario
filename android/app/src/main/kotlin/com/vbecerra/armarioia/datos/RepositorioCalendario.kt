@@ -9,7 +9,10 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 
 @Serializable
@@ -40,8 +43,11 @@ data class UsoCal(val id: String, val fecha: String, val outfits: OutfitCal? = n
 class RepositorioCalendario(
     private val supabase: SupabaseClient,
     private val armario: RepositorioArmario,
+    private val funciones: ClienteIA,
     private val googleCalendar: ServicioGoogleCalendar,
 ) {
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     // categoria y grupo no son columnas de prendas: vienen de la tabla categorias (como OUTFIT en docs/calendario.js)
     private val outfit = "id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))"
@@ -62,6 +68,18 @@ class RepositorioCalendario(
 
     suspend fun eventosGoogle(token: String, desde: String, hasta: String): List<EventoGoogle> =
         googleCalendar.eventos(token, desde, hasta)
+
+    /** Pronóstico de los próximos siete días en la ubicación del perfil, igual que el análisis de pintas. */
+    suspend fun pronosticoSemana(): List<Clima> {
+        val r = funciones.llamar(
+            "sugerir",
+            buildJsonObject { put("solo_clima_semana", true) },
+            falla = "No pude consultar el pronóstico de la semana.",
+        )
+        val datos = r["pronosticos"]?.jsonArray
+            ?: throw ErrorIA("La función `sugerir` del servidor no incluye el pronóstico semanal. Despliega su versión actualizada y vuelve a intentar.")
+        return datos.map { json.decodeFromJsonElement(Clima.serializer(), it) }
+    }
 
     suspend fun ponerHoy(outfitId: String, hoy: String) {
         supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy) })
@@ -113,4 +131,9 @@ object ReglasCalendario {
     /** "martes, 8 de diciembre · hoy" */
     fun tituloDia(dia: String, hoy: String): String =
         LocalDate.parse(dia).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", es)) + if (dia == hoy) " · hoy" else ""
+
+    fun etiquetaPronostico(dia: String, hoy: String): String =
+        if (dia == hoy) "Hoy" else LocalDate.parse(dia)
+            .format(java.time.format.DateTimeFormatter.ofPattern("EEE d", es))
+            .replaceFirstChar { it.titlecase(es) }
 }

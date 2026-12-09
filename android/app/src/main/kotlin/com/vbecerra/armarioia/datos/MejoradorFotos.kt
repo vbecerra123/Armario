@@ -73,11 +73,16 @@ object MejoradorFotos {
         try {
             val resultado = segmentador.process(InputImage.fromBitmap(fuente, 0)).esperar()
             val frente = resultado.foregroundBitmap ?: return null
-            val px = IntArray(frente.width * frente.height)
-            frente.getPixels(px, 0, frente.width, 0, 0, frente.width, frente.height)
-            frente.recycle()
-            if (frente.width != fuente.width || frente.height != fuente.height) return null
-            return IntArray(px.size) { (px[it] ushr 24) and 0xFF }
+            try {
+                val ancho = frente.width
+                val alto = frente.height
+                if (ancho != fuente.width || alto != fuente.height) return null
+                val px = IntArray(ancho * alto)
+                frente.getPixels(px, 0, ancho, 0, 0, ancho, alto)
+                return IntArray(px.size) { (px[it] ushr 24) and 0xFF }
+            } finally {
+                frente.recycle()
+            }
         } finally {
             segmentador.close()
         }

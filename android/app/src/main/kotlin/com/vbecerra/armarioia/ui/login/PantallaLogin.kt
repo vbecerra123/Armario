@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
-import com.vbecerra.armarioia.ui.theme.Degradado
 
 @Composable
 fun PantallaLogin(vm: LoginViewModel = viewModel(factory = LoginViewModel.Fabrica)) {
@@ -112,6 +111,10 @@ fun ContenidoLogin(
                     .padding(horizontal = 22.dp, vertical = 26.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                Text(
+                    if (estado.modo == ModoLogin.REGISTRO) "Un espacio para tu estilo." else "Qué bueno tenerte aquí.",
+                    style = MaterialTheme.typography.titleLarge,
+                )
                 Pestanas(estado.modo, onModo)
 
                 if (estado.modo == ModoLogin.REGISTRO) {
@@ -141,7 +144,7 @@ fun ContenidoLogin(
                 estado.aviso?.let { aviso ->
                     Text(
                         aviso.texto,
-                        color = if (aviso.esError) MaterialTheme.colorScheme.error else Color(0xFF059669),
+                        color = if (aviso.esError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
@@ -163,22 +166,22 @@ fun ContenidoLogin(
 private fun Cabecera() {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(64.dp).background(Degradado, RoundedCornerShape(20.dp)),
+            Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
-            Text("A", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
+            Text("A", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 28.sp)
         }
         Spacer(Modifier.height(12.dp))
         Text(
             buildAnnotatedString {
                 append("Armario ")
-                withStyle(SpanStyle(brush = Degradado)) { append("IA") }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("IA") }
             },
             style = MaterialTheme.typography.headlineMedium,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "Tu ropa, el clima y tu día: outfits pensados para ti.",
+            "Tu armario, tus planes y una forma más sencilla de vestirte.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
@@ -271,20 +274,19 @@ private fun BotonPrincipal(texto: String, cargando: Boolean, onClick: () -> Unit
         enabled = !cargando,
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            contentColor = Color.White,
-            disabledContentColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
         ),
         contentPadding = ButtonDefaults.ContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
             .alpha(if (cargando) 0.7f else 1f)
-            .background(Degradado, MaterialTheme.shapes.small),
     ) {
         if (cargando) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+            CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.5.dp)
         } else {
             Text(texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }

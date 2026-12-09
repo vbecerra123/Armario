@@ -176,7 +176,7 @@ function prepararFormulario() {
     })
     input.addEventListener('change', () => elegirFoto(input))
   }
-  $('#btn-mejorar').addEventListener('click', () => procesarFoto())
+  $('#btn-mejorar').addEventListener('click', () => procesarFoto(true))
   $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
   $('#btn-planchar').addEventListener('click', () => plancharConIA())
   $('#op-original').addEventListener('click', () => elegirVersion('original'))
@@ -286,7 +286,6 @@ function mostrarFoto() {
     $('#op-mejorada').setAttribute('aria-pressed', String(usar === 'mejorada'))
   }
   $('#acciones-foto').hidden = !(comparar || sola)
-  $('#btn-mejorar').hidden = comparar
 }
 
 function elegirVersion(version) {
@@ -319,7 +318,7 @@ async function elegirFoto(input) {
 const ETAPAS = { fondo: 'Quitando el fondo…', color: 'Conservando el color original…' }
 
 /** Quita el fondo y deja la foto de catálogo (en el navegador). Mientras tanto, Guardar queda deshabilitado. */
-async function procesarFoto() {
+async function procesarFoto(conIA = false) {
   if (procesando) return
   const turno = Date.now()
   const estado = $('#estado-foto'), botonMejorar = $('#btn-mejorar'), botonGuardar = $('#btn-guardar')
@@ -331,27 +330,35 @@ async function procesarFoto() {
     if (!fotoOriginal) return
     procesando = turno
     botonMejorar.disabled = true; botonGuardar.disabled = true
-    const modo = prefsFoto.liviano ? 'liviano' : 'auto'
-    const wifi = (await modeloDescargado(modo)) ? '' : ' · mejor con WiFi'
-    estado.textContent = 'Preparando…'
-    const r = await mejorarFoto(fotoOriginal, {
-      modo,
-      onProgreso: ({ etapa, porcentaje }) => {
-        if (procesando !== turno) return
-        estado.textContent = etapa === 'descarga'
-          ? `Descargando modelo (solo la primera vez)… ${porcentaje} %${wifi}`
-          : ETAPAS[etapa] ?? estado.textContent
-      },
-    })
+    let listo
+    if (conIA) {
+      estado.textContent = 'Analizando la prenda y completando con cuidado las partes cortadas…'
+      fotoMejorada = await generarFotoIA(fotoOriginal, 'mejorar')
+      listo = 'Lista. Revisa la prenda y las partes inferidas antes de elegir cuál guardar.'
+    } else {
+      const modo = prefsFoto.liviano ? 'liviano' : 'auto'
+      const wifi = (await modeloDescargado(modo)) ? '' : ' · mejor con WiFi'
+      estado.textContent = 'Preparando…'
+      const r = await mejorarFoto(fotoOriginal, {
+        modo,
+        onProgreso: ({ etapa, porcentaje }) => {
+          if (procesando !== turno) return
+          estado.textContent = etapa === 'descarga'
+            ? `Descargando modelo (solo la primera vez)… ${porcentaje} %${wifi}`
+            : ETAPAS[etapa] ?? estado.textContent
+        },
+      })
+      fotoMejorada = r.mejorada
+      listo = r.aviso ?? `Listo (${(r.ms / 1000).toFixed(1)} s). Elige cuál guardar.`
+    }
     if (procesando !== turno) return // se cerró el formulario o se eligió otra foto
-    fotoMejorada = r.mejorada
     elegirVersion('mejorada')
     mostrarFoto()
-    estado.textContent = r.aviso ?? `Listo (${(r.ms / 1000).toFixed(1)} s). Elige cuál guardar.`
+    estado.textContent = listo
   } catch (err) {
     if (procesando !== turno || err?.name === 'AbortError') return
     console.error(err)
-    estado.textContent = 'No pude mejorar la foto. Puedes guardar la original.'
+    estado.textContent = err?.message || 'No pude mejorar la foto. Puedes guardar la original.'
   } finally {
     // si ya empezó otra mejora (otra foto), esa maneja los botones
     if (procesando === turno) procesando = 0
@@ -393,6 +400,26 @@ async function rellenarConIA() {
   }
 }
 
+async function generarFotoIA(fuente, modo) {
+  const imagen = await aDataUrl(await aJpeg(await reducir(fuente, 1024)))
+  const imagen_pequena = await aDataUrl(await aJpeg(await reducir(fuente, 500)))
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/planchar-prenda`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
+    body: JSON.stringify({ modo, imagen, imagen_pequena }),
+    signal: AbortSignal.timeout(140_000),
+  }).catch(() => { throw new Error('No pude conectarme con la IA. Intenta de nuevo.') })
+  const cuerpo = await r.json().catch(() => null)
+  if (!r.ok || !cuerpo?.imagen) {
+    throw new Error(cuerpo?.error ?? `La IA no pudo ${modo === 'mejorar' ? 'mejorar' : 'planchar'} la foto. Intenta de nuevo.`)
+  }
+  const mime = cuerpo.mime ?? 'image/png'
+  const salida = await (await fetch(`data:${mime};base64,${cuerpo.imagen}`)).blob()
+  return aJpeg(await reducir(salida))
+}
+
 /**
  * "Planchar con IA" (de pago, lo pide la persona): la función planchar-prenda devuelve la prenda sin arrugas
  * y bien presentada. Queda como la versión "Después"; la original sigue disponible en "Antes".
@@ -409,25 +436,13 @@ async function plancharConIA() {
     if (!fotoOriginal) return
     boton.disabled = true; guardarBtn.disabled = true
     estado.textContent = '👔 Planchando la prenda con IA… (puede tardar hasta un minuto)'
-    const imagen = await aDataUrl(await aJpeg(await reducir(fotoOriginal, 1024)))
-    const imagenPequena = await aDataUrl(await aJpeg(await reducir(fotoOriginal, 500))) // Cloudflare: menor de 512×512
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/planchar-prenda`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ imagen, imagen_pequena: imagenPequena }),
-      signal: AbortSignal.timeout(140_000),
-    }).catch(() => { throw new Error('No pude conectarme con la IA. Intenta de nuevo.') })
-    const cuerpo = await r.json().catch(() => null)
+    const resultado = await generarFotoIA(fotoOriginal, 'planchar')
     if (turno !== planchado || !dlg.open) return // se cerró el formulario o se eligió otra foto
-    if (!r.ok || !cuerpo?.imagen) throw new Error(cuerpo?.error || 'La IA no pudo planchar la foto. Intenta de nuevo.')
-    const png = await (await fetch(`data:${cuerpo.mime};base64,${cuerpo.imagen}`)).blob()
-    fotoMejorada = await aJpeg(await reducir(png))
+    fotoMejorada = resultado
     if (turno !== planchado) return
     elegirVersion('mejorada')
     mostrarFoto()
-    estado.textContent = '👔 Lista. Revisa que sea tu misma prenda (colores, logos, estampado) y elige cuál guardar.'
+    estado.textContent = '👔 Lista. Revisa el color, las mangas y los detalles antes de elegir cuál guardar.'
   } catch (err) {
     if (turno !== planchado) return
     estado.textContent = err.message

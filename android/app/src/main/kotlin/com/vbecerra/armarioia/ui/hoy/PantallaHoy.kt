@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,7 +73,6 @@ import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
-import com.vbecerra.armarioia.ui.theme.Degradado
 import kotlinx.coroutines.launch
 
 /** Acciones de la pantalla (para mostrarla en Previews sin ViewModel). */
@@ -83,6 +83,7 @@ class AccionesHoy(
     val otraCiudad: (Boolean) -> Unit = {},
     val ciudad: (String) -> Unit = {},
     val confirmarCiudad: () -> Unit = {},
+    val actualizarClima: () -> Unit = {},
     val sugerir: () -> Unit = {},
     val aceptar: (Int) -> Unit = {},
     val otraOpcion: (Int) -> Unit = {},
@@ -135,6 +136,7 @@ fun PantallaHoy(
             // Al asistente de la app va sin "Usa mi conector Armario." (como btn-asistente en docs/hoy.js)
             preguntarAsistente = { onAsistente(estado.mensajeClaude.replace("Usa mi conector Armario. ", "")) },
             verCalendario = onCalendario,
+            actualizarClima = vm::cargarClima,
         ),
         modifier = modifier,
     )
@@ -155,13 +157,14 @@ fun ContenidoHoy(estado: EstadoHoy, acciones: AccionesHoy, modifier: Modifier = 
     ) {
         item {
             Column {
-                Text(estado.saludo, style = MaterialTheme.typography.headlineMedium)
                 if (estado.fecha.isNotEmpty()) {
-                    Text(ReglasHoy.fechaLarga(estado.fecha), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(ReglasHoy.fechaLarga(estado.fecha), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 }
+                Text(estado.saludo, style = MaterialTheme.typography.headlineMedium)
+                Text("Vístete para sentirte tú.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item { TarjetaClima(estado) }
+        item { TarjetaClima(estado, acciones.actualizarClima) }
         if (estado.planeadas.isNotEmpty()) item { TarjetaPlaneadas(estado, acciones) }
         item { TarjetaDia(estado, acciones) }
 
@@ -178,13 +181,16 @@ fun ContenidoHoy(estado: EstadoHoy, acciones: AccionesHoy, modifier: Modifier = 
 
 /** Tarjeta de clima: franjas mañana, tarde y noche, y un consejo (cargarClima en docs/hoy.js). */
 @Composable
-private fun TarjetaClima(estado: EstadoHoy) {
+private fun TarjetaClima(estado: EstadoHoy, actualizar: () -> Unit) {
     val clima = estado.clima
     if (clima == null) {
         Tarjeta {
-            when {
-                estado.cargandoClima -> Text("Consultando el clima…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> Text(estado.errorClima ?: "", color = MaterialTheme.colorScheme.error)
+            Text("Pronóstico de hoy", style = MaterialTheme.typography.titleLarge)
+            if (estado.cargandoClima) {
+                Text("Consultando el clima…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(estado.errorClima ?: "No hay datos del clima.", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = actualizar) { Text("Intentar de nuevo") }
             }
         }
         return
@@ -193,22 +199,35 @@ private fun TarjetaClima(estado: EstadoHoy) {
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .background(Degradado)
+            .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(ReglasHoy.tituloClima(clima), color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            Text("${ReglasHoy.grados(clima.tempMin)} – ${ReglasHoy.grados(clima.tempMax)}", color = Color.White, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f)) {
+                Text("PRONÓSTICO DE HOY", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                Text(ReglasHoy.tituloClima(clima), style = MaterialTheme.typography.titleLarge)
+                Text(ReglasHoy.fechaLarga(clima.fecha), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("${ReglasHoy.grados(clima.tempMin)}–${ReglasHoy.grados(clima.tempMax)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
         }
         if (clima.ciudad == "Tu ubicación actual") {
-            Text("Ubicación usada solo para el clima; no se guarda.", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
+            Text("Ubicación usada solo para el clima; no se guarda.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             clima.franjas.forEach { f -> FranjaClima(f, Modifier.weight(1f)) }
         }
-        Text(ReglasHoy.consejo(clima), color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.bodyMedium)
-        if (estado.cargandoClima) Text("Actualizando…", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+        Text(ReglasHoy.consejo(clima), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (estado.cargandoClima) "Actualizando…" else "Pronóstico de Open-Meteo",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = actualizar, enabled = !estado.cargandoClima) { Text("Actualizar") }
+        }
     }
 }
 
@@ -216,15 +235,15 @@ private fun TarjetaClima(estado: EstadoHoy) {
 private fun FranjaClima(f: Franja, modifier: Modifier) {
     Column(
         modifier
-            .background(Color.White.copy(alpha = 0.18f), MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), MaterialTheme.shapes.small)
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(f.franja, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Text(f.franja, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         Text(ReglasHoy.icono(f.lluviaProb), style = MaterialTheme.typography.titleLarge)
-        Text("${ReglasHoy.grados(f.tempMin)}–${ReglasHoy.grados(f.tempMax)}", color = Color.White, fontWeight = FontWeight.Bold)
-        Text("lluvia ${f.lluviaProb.toInt()}%", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
+        Text("${ReglasHoy.grados(f.tempMin)}–${ReglasHoy.grados(f.tempMax)}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+        Text("lluvia ${f.lluviaProb.toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -233,7 +252,7 @@ private fun FranjaClima(f: Franja, modifier: Modifier) {
 private fun TarjetaPlaneadas(estado: EstadoHoy, acciones: AccionesHoy) {
     Tarjeta {
         Text(
-            if (estado.planeadas.size == 1) "📅 Tu pinta lista para hoy" else "📅 Tus pintas listas para hoy",
+            if (estado.planeadas.size == 1)             "Tu pinta lista para hoy" else "Tus pintas listas para hoy",
             style = MaterialTheme.typography.titleLarge,
         )
         estado.planeadas.forEach { p -> PintaDelDia(p, estado, acciones) }
@@ -317,7 +336,7 @@ private fun TarjetaOutfit(indice: Int, c: Candidato, estado: EstadoHoy, acciones
         FotosOutfit(c.prendas, estado.urls)
         Text(ReglasHoy.porQue(c), style = MaterialTheme.typography.bodyMedium)
         if (indice in estado.aceptados) {
-            Text("¡Listo! Lo guardé en tu historial. Que te vaya bien hoy.", color = Color(0xFF059669), fontWeight = FontWeight.SemiBold)
+            Text("¡Listo! Lo guardé en tu historial. Que te vaya bien hoy.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         } else {
             val ocupado = estado.procesando != null
             BotonDegradado(
@@ -363,12 +382,12 @@ private fun TarjetaClaude(estado: EstadoHoy, acciones: AccionesHoy) {
             "Pregúntale al asistente con tu día ya escrito, aquí mismo. O ábrelo en Claude con tu conector Armario.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        BotonDegradado("✨ Preguntarle al asistente", acciones.preguntarAsistente, Modifier.fillMaxWidth())
+        BotonDegradado("Preguntarle al asistente", acciones.preguntarAsistente, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(acciones.copiarMensaje, Modifier.weight(1f).heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text("Copiar mensaje") }
             OutlinedButton(acciones.abrirClaude, Modifier.weight(1f).heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text("Abrir en Claude") }
         }
-        estado.avisoCopiar?.let { Text(it, color = Color(0xFF059669), style = MaterialTheme.typography.bodySmall) }
+        estado.avisoCopiar?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

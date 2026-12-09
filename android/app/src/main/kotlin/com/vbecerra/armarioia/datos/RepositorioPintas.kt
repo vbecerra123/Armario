@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** Prenda como la devuelve la función `armar` (v_prendas + puntaje + "✨ Combina"). */
+/** Prenda como la devuelve la función `armar` (v_prendas + puntaje + marca de combinación). */
 @Serializable
 data class PrendaArmar(
     val id: String,

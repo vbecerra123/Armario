@@ -82,7 +82,10 @@ Deno.test('clima: resume las franjas del pronóstico de Open-Meteo', async () =>
     }
   }
   const original = globalThis.fetch
-  globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify({ hourly: { time, temperature_2m, precipitation_probability } })))
+  globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify({
+    current: { time: '2026-12-04T00:00' },
+    hourly: { time, temperature_2m, precipitation_probability },
+  })))
   try {
     const c = await pronostico(4.71, -74.07, 'Bogotá', '2026-12-04')
     console.log('\nclima:', JSON.stringify(c))

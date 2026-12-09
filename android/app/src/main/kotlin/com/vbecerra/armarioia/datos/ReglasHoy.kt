@@ -6,7 +6,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Textos y reglas de interfaz de la pantalla Hoy. Copia de Armario/docs/hoy.js y docs/lib/calendario.js.
+ * Textos y reglas de interfaz de la pantalla Hoy, con consejos de clima basados en sus datos por franja.
  * (Qué outfits sugerir lo decide la Edge Function `sugerir`, no esto.)
  */
 object ReglasHoy {
@@ -34,11 +34,14 @@ object ReglasHoy {
 
     /** Consejo corto bajo el clima (cargarClima en docs/hoy.js). */
     fun consejo(clima: Clima): String {
-        val lluvia = clima.franjas.maxOfOrNull { it.lluviaProb } ?: clima.lluviaProb
+        val franjaLluviosa = clima.franjas.maxByOrNull { it.lluviaProb }
+        val lluvia = franjaLluviosa?.lluviaProb ?: clima.lluviaProb
+        val cuandoLluvia = franjaLluviosa?.let { " en la ${it.franja}" }.orEmpty()
         return when {
-            lluvia >= 60 -> "Lleva algo para la lluvia: zapatos cerrados y una chaqueta que aguante agua."
-            clima.tempMin < 12 -> "Hace frío temprano y en la noche: piensa en capas."
-            else -> "Buen día para ir ligero, con una capa por si acaso."
+            lluvia >= 50 -> "Lluvia probable: ${lluvia.roundToInt()}%$cuandoLluvia. Elige calzado cerrado y una capa impermeable."
+            lluvia >= 25 -> "Puede llover (${lluvia.roundToInt()}%$cuandoLluvia). Lleva algo ligero para cubrirte."
+            clima.tempMin < 10 -> "La mínima baja a ${grados(clima.tempMin)}; una capa abrigada puede ser suficiente."
+            else -> "Se esperan ${grados(clima.tempMin)}–${grados(clima.tempMax)} y la lluvia no supera ${lluvia.roundToInt()}%; no necesitas sumar capas por precaución."
         }
     }
 

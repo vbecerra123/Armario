@@ -1,7 +1,5 @@
 package com.vbecerra.armarioia.ui.componentes
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,13 +21,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vbecerra.armarioia.ui.theme.Degradado
 
-/** `button.primario` de la web: degradado de la marca, con indicador mientras carga. */
+/** Botón primario de la marca, con indicador mientras carga. */
 @Composable
 fun BotonDegradado(
     texto: String,
@@ -41,20 +40,20 @@ fun BotonDegradado(
         onClick = onClick, enabled = habilitado,
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-            contentColor = Color.White, disabledContentColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
         ),
-        border = BorderStroke(0.dp, Color.Transparent),
         modifier = modifier
             .heightIn(min = 52.dp)
-            .alpha(if (habilitado) 1f else 0.6f)
-            .background(Degradado, MaterialTheme.shapes.small),
+            .alpha(if (habilitado) 1f else 0.82f),
     ) {
         if (cargando) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         }
-        Text(texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(texto, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
     }
 }
 
@@ -63,6 +62,8 @@ fun BotonDegradado(
 fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
+            .shadow(1.dp, MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.medium)
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)

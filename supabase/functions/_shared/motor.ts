@@ -196,6 +196,11 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
         const piezas = [...base, abrigo, zapato].filter(Boolean) as Prenda[]
         if (incluirPrendaId && !piezas.some((p) => p.id === incluirPrendaId)) continue
         const razones: string[] = []
+        const baseCalidez = Math.max(...base.map((p) => p.calidez))
+        const capaImpermeableNecesaria = probLluvia >= 50 && !!abrigo?.apta_lluvia
+        const dobleCapaExcesiva = !!abrigo && baseCalidez >= 4 &&
+          (temperatura === undefined || temperatura >= 10) && !capaImpermeableNecesaria
+        if (dobleCapaExcesiva) continue
 
         // color
         let sumaColor = 0, pares = 0
@@ -221,7 +226,6 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
 
         // temperatura (calidez de la base + 70% de la del abrigo)
         let clima = 0
-        const baseCalidez = Math.max(...base.map((p) => p.calidez))
         const total = baseCalidez + (abrigo ? abrigo.calidez * 0.7 : 0)
         if (necesario !== undefined) {
           clima = -Math.abs(total - necesario) * 0.6

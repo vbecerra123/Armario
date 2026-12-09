@@ -38,7 +38,7 @@ class Contenedor(contexto: android.content.Context) {
     val vista = RepositorioVista(supabase, clienteFunciones)
 
     private val googleCalendar = ServicioGoogleCalendar()
-    val calendario = RepositorioCalendario(supabase, armario, googleCalendar)
+    val calendario = RepositorioCalendario(supabase, armario, clienteFunciones, googleCalendar)
 
     val asistente = RepositorioAsistente(supabase, clienteFunciones, armario)
 

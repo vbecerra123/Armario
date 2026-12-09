@@ -46,7 +46,7 @@ object Collage {
     }
 }
 
-/** "✨ Ver cómo se ve junta": arma el collage, llama a `vestir-pinta`, sube la imagen y la deja en outfits.vista_path. */
+/** "Ver cómo se ve junta": arma el collage, llama a `vestir-pinta`, sube la imagen y la deja en outfits.vista_path. */
 class RepositorioVista(
     private val supabase: SupabaseClient,
     private val funciones: ClienteIA,

@@ -1,6 +1,7 @@
 package com.vbecerra.armarioia.ui.calendario
 
 import android.app.Activity
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,8 +50,11 @@ import coil3.compose.AsyncImage
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.vbecerra.armarioia.datos.EventoGoogle
+import com.vbecerra.armarioia.datos.Clima
 import com.vbecerra.armarioia.datos.OutfitCal
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.ui.armar.FotosPinta
@@ -57,9 +63,9 @@ import com.vbecerra.armarioia.ui.componentes.Tarjeta
 import com.vbecerra.armarioia.ui.vista.PiezaVista
 import com.vbecerra.armarioia.ui.vista.VistaPinta
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
-private val VERDE = Color(0xFF059669)
-private val AZUL_GOOGLE = Color(0xFF2563EB)
+private val OLIVA_USADO = Color(0xFF718064)
 
 @Composable
 fun PantallaCalendario(
@@ -80,20 +86,33 @@ fun PantallaCalendario(
         )
     }
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { resultado ->
-        if (resultado.resultCode != Activity.RESULT_OK) {
-            vm.mostrarErrorGoogle("Autorización de Google cancelada.")
-        } else {
-            val intent = resultado.data
-            if (intent == null) {
-                vm.mostrarErrorGoogle("Google no devolvió el resultado de autorización.")
+        val intent = resultado.data
+        if (intent == null) {
+            val detalle = if (resultado.resultCode == Activity.RESULT_CANCELED) {
+                "Google cerró la autorización sin devolver el resultado. Revisa la configuración OAuth de Android."
             } else {
-                try {
-                    val token = googleClient.getAuthorizationResultFromIntent(intent).accessToken
-                    if (token.isNullOrBlank()) vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
-                    else vm.conectarGoogle(token)
-                } catch (err: Exception) {
-                    vm.mostrarErrorGoogle(err.message ?: "No se pudo completar la autorización de Google.")
+                "Google no devolvió el resultado de autorización (código ${resultado.resultCode})."
+            }
+            vm.mostrarErrorGoogle(detalle)
+        } else {
+            try {
+                val token = googleClient.getAuthorizationResultFromIntent(intent).accessToken
+                if (token.isNullOrBlank()) vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
+                else vm.conectarGoogle(token)
+            } catch (err: ApiException) {
+                val mensajeGoogle = err.status.statusMessage.orEmpty()
+                val detalle = when (err.statusCode) {
+                    CommonStatusCodes.CANCELED, 12501 -> "Autorización cancelada. Si no la cancelaste, revisa el OAuth Android (paquete y SHA-1)."
+                    CommonStatusCodes.DEVELOPER_ERROR -> "Google rechazó la configuración OAuth (DEVELOPER_ERROR). Verifica el paquete y el SHA-1 de esta compilación en Google Cloud."
+                    else -> if ("UNREGISTERED_ON_API_CONSOLE" in mensajeGoogle) {
+                        "Google Calendar API no está habilitada en el proyecto de Google Cloud de esta app. Habilítala en APIs y servicios y vuelve a intentar."
+                    } else {
+                        "Google rechazó la autorización (código ${err.statusCode}): ${mensajeGoogle.ifBlank { "sin más detalles" }}."
+                    }
                 }
+                vm.mostrarErrorGoogle(detalle)
+            } catch (err: Exception) {
+                vm.mostrarErrorGoogle(err.message ?: "No se pudo completar la autorización de Google.")
             }
         }
     }
@@ -107,7 +126,7 @@ fun PantallaCalendario(
                     if (pendingIntent == null) {
                         vm.mostrarErrorGoogle("Google requiere autorización, pero no entregó una pantalla para continuar.")
                     } else {
-                        authLauncher.launch(IntentSenderRequest.Builder(pendingIntent).build())
+                        authLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
                     }
                 } else {
                     val token = resultado.accessToken
@@ -160,6 +179,7 @@ fun PantallaCalendario(
                 e.errorGoogle?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }
+        item { PronosticoSemana(e, vm) }
         item { Mes(e, vm) }
         item { Dia(e, vm, onArmarPara, onArmarEvento, onElegirDeMisPintas) }
     }
@@ -172,6 +192,79 @@ fun PantallaCalendario(
             confirmButton = { TextButton(vm::quitar) { Text("Quitar", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ vm.pedirQuitar(null) }) { Text("Cancelar") } },
         )
+    }
+}
+
+@Composable
+private fun PronosticoSemana(e: EstadoCalendario, vm: CalendarioViewModel) {
+    val hoyPronostico = e.pronosticos.firstOrNull()?.fecha ?: e.hoy
+    Tarjeta {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Próximos 7 días", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = vm::actualizarPronostico, enabled = !e.cargandoPronostico) {
+                Text(if (e.cargandoPronostico) "Actualizando…" else "Actualizar")
+            }
+        }
+        when {
+            e.cargandoPronostico && e.pronosticos.isEmpty() ->
+                Text("Consultando el pronóstico…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            e.errorPronostico != null ->
+                Text(e.errorPronostico, color = MaterialTheme.colorScheme.error)
+            e.pronosticos.isEmpty() ->
+                Text("No hay pronóstico disponible.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> {
+                Text(e.pronosticos.first().ciudad, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    e.pronosticos.forEach { clima ->
+                        val seleccionado = clima.fecha == e.elegido
+                        Column(
+                            Modifier
+                                .width(92.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(
+                                    if (seleccionado) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                .border(
+                                    1.dp,
+                                    if (seleccionado) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    MaterialTheme.shapes.small,
+                                )
+                                .clickable { vm.elegir(clima.fecha) }
+                                .semantics {
+                                    contentDescription =
+                                        "${ReglasCalendario.etiquetaPronostico(clima.fecha, hoyPronostico)}, " +
+                                            "${clima.tempMin.roundToInt()} a ${clima.tempMax.roundToInt()} grados, " +
+                                            "${clima.lluviaProb.roundToInt()} por ciento de lluvia"
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                ReglasCalendario.etiquetaPronostico(clima.fecha, hoyPronostico),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "${clima.tempMin.roundToInt()}°–${clima.tempMax.roundToInt()}°",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text("${clima.lluviaProb.roundToInt()}% lluvia", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Text(
+                    "Pronóstico aproximado; la lluvia indica la probabilidad máxima del día.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
 
@@ -196,10 +289,10 @@ private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Punto(MaterialTheme.colorScheme.primary); Text("pinta planeada", style = MaterialTheme.typography.bodySmall)
-            Punto(VERDE); Text("pinta usada", style = MaterialTheme.typography.bodySmall)
+            Punto(OLIVA_USADO); Text("pinta usada", style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Punto(AZUL_GOOGLE); Text("evento", style = MaterialTheme.typography.bodySmall)
+            Punto(MaterialTheme.colorScheme.tertiary); Text("evento", style = MaterialTheme.typography.bodySmall)
         }
         e.mensaje?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -235,8 +328,8 @@ private fun DiaMes(d: LocalDate, e: EstadoCalendario, modifier: Modifier, onClic
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.heightIn(min = 8.dp).padding(top = 2.dp)) {
             repeat(minOf(pl, 2)) { Punto(MaterialTheme.colorScheme.primary) }
-            if (us > 0) Punto(VERDE)
-            if (eventos > 0) Punto(AZUL_GOOGLE)
+            if (us > 0) Punto(OLIVA_USADO)
+            if (eventos > 0) Punto(MaterialTheme.colorScheme.tertiary)
         }
     }
 }
@@ -256,8 +349,10 @@ private fun Dia(
     val planDia = e.planeadasDe(e.elegido)
     val usadasDia = e.usadasDe(e.elegido)
     val eventosDia = e.eventosGoogle.filter { it.fecha == e.elegido }
+    val climaDia = e.pronosticos.firstOrNull { it.fecha == e.elegido }
     Tarjeta {
         Text(ReglasCalendario.tituloDia(e.elegido, e.hoy).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
+        climaDia?.let { PronosticoDelDia(it) }
         if (eventosDia.isNotEmpty()) {
             Text("Eventos de Google Calendar", style = MaterialTheme.typography.titleMedium)
             eventosDia.forEach { evento ->
@@ -297,8 +392,29 @@ private fun Dia(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (e.futuro) {
-            BotonDegradado("✨ Armar una pinta para este día", { onArmarPara(e.elegido) }, Modifier.fillMaxWidth())
+            BotonDegradado("Armar una pinta para este día", { onArmarPara(e.elegido) }, Modifier.fillMaxWidth())
             OutlinedButton({ onElegir(e.elegido) }, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Elegir de Mis pintas") }
+        }
+    }
+}
+
+@Composable
+private fun PronosticoDelDia(clima: Clima) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Pronóstico de este día", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "${clima.tempMin.roundToInt()}°–${clima.tempMax.roundToInt()}° · ${clima.lluviaProb.roundToInt()}% de probabilidad de lluvia",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (clima.franjas.isNotEmpty()) {
+            Text(
+                clima.franjas.joinToString(" · ") {
+                    "${it.franja}: ${it.tempMin.roundToInt()}°–${it.tempMax.roundToInt()}°, lluvia ${it.lluviaProb.roundToInt()}%"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

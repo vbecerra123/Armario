@@ -31,9 +31,18 @@ class ReglasHoyTest {
         assertEquals("🌧️", ReglasHoy.icono(60.0))
         assertEquals("🌦️", ReglasHoy.icono(30.0))
         assertEquals("⛅", ReglasHoy.icono(29.0))
-        assertEquals("Lleva algo para la lluvia: zapatos cerrados y una chaqueta que aguante agua.", ReglasHoy.consejo(clima(15.0, listOf(10.0, 70.0, 0.0))))
-        assertEquals("Hace frío temprano y en la noche: piensa en capas.", ReglasHoy.consejo(clima(8.0, listOf(10.0, 20.0, 0.0))))
-        assertEquals("Buen día para ir ligero, con una capa por si acaso.", ReglasHoy.consejo(clima(14.0, listOf(10.0, 20.0, 0.0))))
+        assertEquals(
+            "Lluvia probable: 70% en la tarde. Elige calzado cerrado y una capa impermeable.",
+            ReglasHoy.consejo(clima(15.0, listOf(10.0, 70.0, 0.0))),
+        )
+        assertEquals(
+            "La mínima baja a 8°; una capa abrigada puede ser suficiente.",
+            ReglasHoy.consejo(clima(8.0, listOf(10.0, 20.0, 0.0))),
+        )
+        assertEquals(
+            "Se esperan 14°–20° y la lluvia no supera 20%; no necesitas sumar capas por precaución.",
+            ReglasHoy.consejo(clima(14.0, listOf(10.0, 20.0, 0.0))),
+        )
     }
 
     @Test

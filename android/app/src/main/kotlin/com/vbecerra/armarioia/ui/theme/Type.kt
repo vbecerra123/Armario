@@ -29,15 +29,18 @@ private val base = Typography()
 private fun TextStyle.jakarta(peso: FontWeight? = null) =
     copy(fontFamily = PlusJakartaSans, fontWeight = peso ?: fontWeight)
 
-// h1 de la web: 800 de peso y letras un poco más juntas (-0.02em). Cuerpo: 16px/1.55.
+private fun TextStyle.editorial(peso: FontWeight) =
+    copy(fontFamily = FontFamily.Serif, fontWeight = peso, letterSpacing = (-0.25).sp)
+
+// Titulares editoriales con cuerpo legible en la fuente de marca.
 val Typography = Typography(
-    displayLarge = base.displayLarge.jakarta(FontWeight.ExtraBold),
-    displayMedium = base.displayMedium.jakarta(FontWeight.ExtraBold),
-    displaySmall = base.displaySmall.jakarta(FontWeight.ExtraBold),
-    headlineLarge = base.headlineLarge.jakarta(FontWeight.ExtraBold).copy(letterSpacing = (-0.6).sp),
-    headlineMedium = base.headlineMedium.jakarta(FontWeight.ExtraBold).copy(letterSpacing = (-0.5).sp),
-    headlineSmall = base.headlineSmall.jakarta(FontWeight.ExtraBold).copy(letterSpacing = (-0.4).sp),
-    titleLarge = base.titleLarge.jakarta(FontWeight.Bold).copy(letterSpacing = (-0.2).sp),
+    displayLarge = base.displayLarge.editorial(FontWeight.Bold),
+    displayMedium = base.displayMedium.editorial(FontWeight.Bold),
+    displaySmall = base.displaySmall.editorial(FontWeight.Bold),
+    headlineLarge = base.headlineLarge.editorial(FontWeight.Bold),
+    headlineMedium = base.headlineMedium.editorial(FontWeight.Bold),
+    headlineSmall = base.headlineSmall.editorial(FontWeight.Bold),
+    titleLarge = base.titleLarge.editorial(FontWeight.Bold),
     titleMedium = base.titleMedium.jakarta(FontWeight.Bold),
     titleSmall = base.titleSmall.jakarta(FontWeight.SemiBold),
     bodyLarge = base.bodyLarge.jakarta().copy(fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = 0.sp),

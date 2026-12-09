@@ -11,13 +11,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val EsquemaClaro = lightColorScheme(
-    primary = Morado,
+    primary = Oliva,
     onPrimary = Color.White,
     primaryContainer = Fondo2Claro,
-    onPrimaryContainer = Morado,
-    secondary = Rosa,
+    onPrimaryContainer = Oliva,
+    secondary = Terracota,
     onSecondary = Color.White,
-    tertiary = Naranja,
+    tertiary = Ocre,
     onTertiary = Color.White,
     background = FondoClaro,
     onBackground = TextoClaro,
@@ -31,7 +31,7 @@ private val EsquemaClaro = lightColorScheme(
     surfaceContainerHigh = Fondo2Claro,
     surfaceContainerHighest = Fondo2Claro,
     secondaryContainer = Fondo2Claro,
-    onSecondaryContainer = Morado,
+    onSecondaryContainer = TextoClaro,
     outline = SuaveClaro,
     outlineVariant = BordeClaro,
     error = ErrorClaro,
@@ -39,14 +39,14 @@ private val EsquemaClaro = lightColorScheme(
 )
 
 private val EsquemaOscuro = darkColorScheme(
-    primary = Color(0xFFA78BFA), // morado aclarado para que se lea sobre el fondo oscuro
-    onPrimary = Color(0xFF1C1530),
+    primary = Color(0xFFB7C7A5),
+    onPrimary = Color(0xFF20251C),
     primaryContainer = Fondo2Oscuro,
     onPrimaryContainer = TextoOscuro,
-    secondary = Rosa,
-    onSecondary = Color.White,
-    tertiary = Naranja,
-    onTertiary = Color.White,
+    secondary = Color(0xFFE0A18A),
+    onSecondary = Color(0xFF352018),
+    tertiary = Color(0xFFD5B77E),
+    onTertiary = Color(0xFF2E2414),
     background = FondoOscuro,
     onBackground = TextoOscuro,
     surface = FondoOscuro,
@@ -66,11 +66,11 @@ private val EsquemaOscuro = darkColorScheme(
     onError = Color(0xFF1C1530),
 )
 
-/** Radios de estilos.css: botones y campos 14px, tarjetas 20px (--radio), diálogos 26-28px. */
+/** Radios suaves para campos, tarjetas y diálogos. */
 val FormasArmario = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(22.dp),
     large = RoundedCornerShape(26.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )

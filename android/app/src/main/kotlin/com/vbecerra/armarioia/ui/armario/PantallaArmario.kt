@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.datos.Prenda
 import com.vbecerra.armarioia.ui.componentes.FotoPrendaLlena
+import com.vbecerra.armarioia.ui.componentes.Tarjeta
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
 
 @Composable
@@ -85,11 +86,18 @@ fun ContenidoArmario(
                 }
                 if (!estado.cargando && estado.visibles.isEmpty() && estado.error == null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            if (estado.todas.isEmpty()) "Tu armario está vacío. Empieza con \"+ Agregar prenda\"." else "No hay prendas de este tipo.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp),
-                        )
+                        if (estado.todas.isEmpty()) {
+                            Tarjeta {
+                                Text("Tu armario empieza aquí", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "Guarda algunas prendas y te ayudamos a combinarlas para tus planes.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text("Toca “Agregar prenda” cuando quieras empezar.", color = MaterialTheme.colorScheme.primary)
+                            }
+                        } else {
+                            Text("No hay prendas de este tipo.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
+                        }
                     }
                 }
                 items(estado.visibles, key = { it.id }) { p -> TarjetaPrenda(p, estado.urls[p.fotoPath], onEditar) }

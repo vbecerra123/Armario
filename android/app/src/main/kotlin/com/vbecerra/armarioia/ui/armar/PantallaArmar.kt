@@ -182,14 +182,14 @@ private fun PasoActual(e: EstadoArmar, vm: ArmarViewModel, onAgregarPrendas: () 
         }
         if (e.eleccion.hecho(paso.id)) {
             BotonDegradado(
-                if (e.paso == e.pasos.size - 1) "Ver mi pinta ✨" else "Siguiente →",
+                if (e.paso == e.pasos.size - 1) "Ver mi pinta" else "Siguiente →",
                 vm::siguiente, Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
-/** `.opcion-prenda` de la web: foto, nombre y la marca "✨ Combina". */
+/** Foto, nombre y marca de combinación para cada prenda. */
 @Composable
 private fun OpcionPrenda(p: PrendaArmar, urls: Map<String, String>, marcada: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
@@ -209,7 +209,7 @@ private fun OpcionPrenda(p: PrendaArmar, urls: Map<String, String>, marcada: Boo
             FotoPrenda(p.fotoPath, p.fotoPath?.let { urls[it] }, p.nombre, p.colores.firstOrNull(), p.categoria, Modifier.fillMaxSize())
             if (p.combina) {
                 Text(
-                    "✨ Combina", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                    "Combina", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
                         .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -272,7 +272,7 @@ private fun Resumen(e: EstadoArmar, vm: ArmarViewModel, onVerCalendario: (String
             }
         }
         Tarjeta {
-            Text("📅 Guardarla para un día", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Guardarla para un día", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton({ elegirFecha = true }, shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f)) {
                     Text(ReglasArmar.fechaLarga(e.fechaPlan))
@@ -301,7 +301,7 @@ private fun Resumen(e: EstadoArmar, vm: ArmarViewModel, onVerCalendario: (String
             TextButton(vm::reiniciar) { Text("Empezar de nuevo") }
         }
         e.mensaje?.let {
-            Text(it, color = if (e.mensajeOk) Color(0xFF059669) else MaterialTheme.colorScheme.error)
+            Text(it, color = if (e.mensajeOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         e.planeadaPara?.let { fecha -> TextButton({ onVerCalendario(fecha) }) { Text("Ver en el calendario →") } }
     }

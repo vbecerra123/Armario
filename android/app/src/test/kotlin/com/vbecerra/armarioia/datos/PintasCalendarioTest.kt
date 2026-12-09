@@ -58,6 +58,8 @@ class PintasCalendarioTest {
         assertEquals(35, ReglasCalendario.dias(YearMonth.of(2026, 12)).size)
         assertEquals("diciembre de 2026", ReglasCalendario.tituloMes(YearMonth.of(2026, 12)))
         assertEquals("martes, 8 de diciembre · hoy", ReglasCalendario.tituloDia("2026-12-08", "2026-12-08"))
+        assertEquals("Hoy", ReglasCalendario.etiquetaPronostico("2026-12-08", "2026-12-08"))
+        assertEquals("Mié 9", ReglasCalendario.etiquetaPronostico("2026-12-09", "2026-12-08"))
     }
 
     @Test

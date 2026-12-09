@@ -3,10 +3,11 @@
 // así que con los mismos datos de entrada devuelve las mismas prendas que la pantalla Hoy de la web.
 //
 // Entrada (POST, JSON; todo opcional):
-//   { solo_clima?, fecha? (AAAA-MM-DD, hoy en Bogotá por defecto), animo?, plan?, ocasion?, formalidad? (1-5),
+//   { solo_clima?, solo_clima_semana?, fecha? (AAAA-MM-DD, hoy en Bogotá por defecto), animo?, plan?, ocasion?, formalidad? (1-5),
 //     sale_de_noche?, ciudad_destino?, evitar_ids?, incluir_prenda_id?, cantidad? (1-20, 9 por defecto) }
 // Salida:
 //   solo_clima: { clima }                       (no escribe nada)
+//   solo_clima_semana: { pronosticos: Clima[] } (una consulta para los próximos 7 días; no escribe nada)
 //   si no:      { dia, clima, condiciones, candidatos }
 //               candidatos: [{ puntaje, razones, prendas: [{ id, nombre, categoria, grupo, colores, foto_path }] }]
 //   error:      { error, codigo }
@@ -16,7 +17,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
 import { withSupabase } from '@supabase/server'
 
-import { geocodificar, pronostico, type Clima } from '../_shared/clima.ts'
+import { geocodificar, pronostico, pronosticoSieteDias, type Clima } from '../_shared/clima.ts'
 import { cargarEstilo } from '../_shared/estilo.ts'
 import { generarCombinaciones, type Prenda } from '../_shared/motor.ts'
 import { condicionesDeClima, formalidadSegunAnimo, PLANES } from '../_shared/planes.ts'
@@ -34,6 +35,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface Pedido {
   solo_clima: boolean
+  solo_clima_semana: boolean
   fecha: string
   animo: string | null
   plan: string | null
@@ -82,6 +84,7 @@ function leerPedido(b: any): Pedido {
 
   return {
     solo_clima: b.solo_clima === true,
+    solo_clima_semana: b.solo_clima_semana === true,
     fecha,
     animo,
     plan,
@@ -98,6 +101,29 @@ function leerPedido(b: any): Pedido {
 
 // deno-lint-ignore no-explicit-any
 type Db = any
+
+async function consultarSemanaClima(perfil: { ciudad: string | null; lat: number | null; lon: number | null }, p: Pedido): Promise<Clima[]> {
+  let lat: number
+  let lon: number
+  let ciudad: string
+  if (p.ciudad_destino) {
+    const g = await geocodificar(p.ciudad_destino)
+    if (!g) throw new ErrorPedido(400, 'ciudad', `No encontré la ciudad "${p.ciudad_destino}".`)
+    lat = g.lat; lon = g.lon; ciudad = g.nombre
+  } else if (p.latitud !== undefined && p.longitud !== undefined) {
+    lat = p.latitud; lon = p.longitud; ciudad = 'Tu ubicación actual'
+  } else {
+    if (perfil.lat === null || perfil.lon === null) {
+      throw new ErrorPedido(400, 'ciudad', 'Aún no tienes ciudad en tu perfil. Ponla en Ajustes para ver el clima.')
+    }
+    lat = perfil.lat; lon = perfil.lon; ciudad = perfil.ciudad ?? 'Tu ciudad'
+  }
+  try {
+    return await pronosticoSieteDias(lat, lon, ciudad)
+  } catch (e) {
+    throw new ErrorPedido(502, 'clima', e instanceof Error ? e.message : 'No pude consultar el clima.')
+  }
+}
 
 /** Clima del día en la ciudad destino o en la del perfil. Devuelve el motivo si no se pudo (igual se sugiere). */
 async function consultarClima(perfil: { ciudad: string | null; lat: number | null; lon: number | null }, p: Pedido) {
@@ -123,6 +149,10 @@ async function sugerir(supabase: Db, usuarioId: string, p: Pedido) {
   const { data: perfil, error: errPerfil } = await supabase.from('perfiles')
     .select('ciudad, lat, lon, colores_evitar').eq('id', usuarioId).single()
   if (errPerfil || !perfil) throw new ErrorPedido(500, 'perfil', 'No pude leer tu perfil.')
+
+  if (p.solo_clima_semana) {
+    return { pronosticos: await consultarSemanaClima(perfil, p) }
+  }
 
   const { clima, aviso } = await consultarClima(perfil, p)
   if (p.solo_clima) {

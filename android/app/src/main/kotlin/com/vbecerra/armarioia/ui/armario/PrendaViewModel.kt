@@ -38,7 +38,7 @@ interface FotosPrenda {
     suspend fun desdeUri(uri: Uri): ByteArray
     /** JPEG → JPEG más pequeño (768 px para la IA, 1024 y 500 px para planchar). */
     suspend fun reducir(jpeg: ByteArray, lado: Int): ByteArray
-    /** Foto de catálogo: sin fondo, centrada sobre crema y con el color corregido. */
+    /** Quita el fondo en el teléfono y centra la prenda sin ajustar sus colores. */
     suspend fun mejorar(jpeg: ByteArray): ResultadoMejora
 }
 
@@ -115,7 +115,7 @@ object ReglasIA {
     )
 
     fun textoListo(s: SugerenciaIA): String =
-        "✨ La IA llenó los datos${if (s.confianza < 0.6) " (no está muy segura)" else ""}: " +
+        "Datos sugeridos${if (s.confianza < 0.6) " con baja confianza" else ""}: " +
             "${s.categoria} · ${s.colores.joinToString(", ")} · ${s.estampado}. Revísalos abajo antes de guardar."
 }
 
@@ -215,7 +215,7 @@ class PrendaViewModel(
             }
             _estado.update { it.copy(fotoOriginal = FotoNueva(jpeg), usarMejorada = false, preparandoFoto = false) }
             if (_estado.value.esNueva) rellenarConIA() // prenda nueva: sugerir los datos de una vez
-            if (_estado.value.autoMejorar) mejorarFoto()
+            if (_estado.value.autoMejorar) mejorarFotoLocal()
         }
     }
 
@@ -228,24 +228,49 @@ class PrendaViewModel(
         return bytes
     }
 
-    /** "✨ Mejorar foto": recorta la prenda sin ajustar su color. Mientras tanto, Guardar queda deshabilitado. */
-    fun mejorarFoto() {
+    /** Mejora generativa manual. La mejora automática sigue siendo local. */
+    fun mejorarFoto() = ejecutarMejora(conIA = true)
+
+    private fun mejorarFotoLocal() = ejecutarMejora(conIA = false)
+
+    private fun ejecutarMejora(conIA: Boolean) {
         if (_estado.value.mejorando || _estado.value.planchando) return
-        _estado.update { it.copy(mejorando = true, estadoFoto = "Quitando el fondo sin alterar el color…") }
+        _estado.update {
+            it.copy(
+                mejorando = true,
+                estadoFoto = if (conIA) "Analizando la prenda y completando con cuidado las partes cortadas…" else
+                    "Quitando el fondo en este teléfono, sin alterar el color…",
+            )
+        }
         trabajoMejora = viewModelScope.launch {
             try {
                 val original = asegurarOriginal() ?: return@launch _estado.update { it.copy(mejorando = false, estadoFoto = null) }
-                val r = fotos.mejorar(original)
+                val inicio = System.currentTimeMillis()
+                val r = if (conIA) {
+                    val grande = fotos.reducir(original, 1024)
+                    val pequena = fotos.reducir(original, 500)
+                    ResultadoMejora(
+                        fotos.reducir(ia.mejorar(grande, pequena), ProcesadorFotos.LADO_MAX),
+                        null,
+                        System.currentTimeMillis() - inicio,
+                    )
+                } else {
+                    fotos.mejorar(original)
+                }
                 val segundos = String.format(Locale.ROOT, "%.1f", r.ms / 1000.0).replace('.', ',')
                 _estado.update {
                     it.copy(fotoMejorada = FotoNueva(r.jpeg), usarMejorada = true, mejorando = false,
-                        estadoFoto = r.aviso ?: "Listo ($segundos s). Elige cuál guardar.")
+                        estadoFoto = r.aviso ?: if (conIA) {
+                            "Lista. Revisa la prenda y las partes inferidas antes de elegir cuál guardar."
+                        } else {
+                            "Listo ($segundos s). Elige cuál guardar."
+                        })
                 }
             } catch (c: CancellationException) {
                 _estado.update { it.copy(mejorando = false) }
                 throw c
             } catch (e: Exception) {
-                _estado.update { it.copy(mejorando = false, estadoFoto = "No pude mejorar la foto. Puedes guardar la original.") }
+                _estado.update { it.copy(mejorando = false, estadoFoto = e.message ?: "No pude mejorar la foto. Puedes guardar la original.") }
             }
         }
     }
@@ -254,7 +279,7 @@ class PrendaViewModel(
     fun plancharConIA() {
         if (_estado.value.mejorando) return _estado.update { it.copy(aviso = "Espera a que termine de mejorar la foto.") }
         if (_estado.value.planchando) return
-        _estado.update { it.copy(planchando = true, estadoFoto = "👔 Planchando la prenda con IA… (puede tardar hasta un minuto)") }
+        _estado.update { it.copy(planchando = true, estadoFoto = "👔 Analizando la prenda y quitando arrugas con IA…") }
         trabajoPlancha = viewModelScope.launch {
             try {
                 val original = asegurarOriginal() ?: return@launch _estado.update { it.copy(planchando = false, estadoFoto = null) }
@@ -263,7 +288,7 @@ class PrendaViewModel(
                 val resultado = fotos.reducir(ia.planchar(grande, pequena), ProcesadorFotos.LADO_MAX)
                 _estado.update {
                     it.copy(fotoMejorada = FotoNueva(resultado), usarMejorada = true, planchando = false,
-                        estadoFoto = "👔 Lista. Revisa que sea tu misma prenda (colores, logos, estampado) y elige cuál guardar.")
+                        estadoFoto = "👔 Lista. Revisa el color, las mangas y los detalles antes de elegir cuál guardar.")
                 }
             } catch (c: CancellationException) {
                 _estado.update { it.copy(planchando = false) }

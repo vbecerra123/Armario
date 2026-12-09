@@ -79,10 +79,10 @@ class FotoCatalogoTest {
     @Test
     fun `texto de la ia avisa si no esta muy segura`() {
         assertEquals(
-            "✨ La IA llenó los datos (no está muy segura): jean · Azul, azul, negro · rayas. Revísalos abajo antes de guardar.",
+            "Datos sugeridos con baja confianza: jean · Azul, azul, negro · rayas. Revísalos abajo antes de guardar.",
             ReglasIA.textoListo(sugerencia),
         )
-        assertFalse(ReglasIA.textoListo(sugerencia.copy(confianza = 0.9)).contains("no está muy segura"))
+        assertFalse(ReglasIA.textoListo(sugerencia.copy(confianza = 0.9)).contains("baja confianza"))
     }
 
     @Test

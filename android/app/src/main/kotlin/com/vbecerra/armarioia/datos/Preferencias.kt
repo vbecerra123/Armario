@@ -37,7 +37,7 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
     val tema: Flow<String> = contexto.almacen.data.map { it[temaClave] ?: "sistema" }
     suspend fun cambiarTema(tema: String) { contexto.almacen.edit { it[temaClave] = tema } }
 
-    /** "Mejorar foto automáticamente": activada por defecto. */
+    /** Quitar el fondo localmente al elegir una foto: activado por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }
 
     override suspend fun cambiarAutoMejorar(valor: Boolean) {

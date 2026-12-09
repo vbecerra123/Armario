@@ -356,9 +356,7 @@ private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
         if (estado.hayFoto) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val libre = !estado.ocupado && !estado.trabajandoFoto
-                if (!estado.comparar) {
-                    OutlinedButton(onClick = acciones.mejorar, enabled = libre, shape = MaterialTheme.shapes.small) { Text("✨ Mejorar foto") }
-                }
+                OutlinedButton(onClick = acciones.mejorar, enabled = libre, shape = MaterialTheme.shapes.small) { Text("Mejorar con IA") }
                 OutlinedButton(onClick = acciones.planchar, enabled = libre, shape = MaterialTheme.shapes.small) { Text("👔 Planchar con IA") }
                 OutlinedButton(
                     onClick = acciones.rellenar, enabled = !estado.ocupado && !estado.analizando && !estado.preparandoFoto,
@@ -369,7 +367,7 @@ private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
         estado.estadoIA?.let { texto ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (estado.analizando) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Ayuda(texto, color = if (estado.iaOk) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant)
+                Ayuda(texto, color = if (estado.iaOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -381,7 +379,10 @@ private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
                 Text("Elegir de la galería")
             }
         }
-        Casilla("Mejorar foto automáticamente", estado.autoMejorar, acciones.autoMejorar)
+        if (estado.hayFoto) {
+            Ayuda("La mejora automática solo quita el fondo en este teléfono. Los botones de IA envían la foto al proveedor configurado.")
+        }
+        Casilla("Quitar fondo automáticamente en este teléfono", estado.autoMejorar, acciones.autoMejorar)
     }
 }
 

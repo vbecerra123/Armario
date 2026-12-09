@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vbecerra.armarioia.ArmarioApp
 import com.vbecerra.armarioia.datos.PlaneadaCal
+import com.vbecerra.armarioia.datos.Clima
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.datos.RepositorioCalendario
 import com.vbecerra.armarioia.datos.EventoGoogle
@@ -32,6 +33,9 @@ data class EstadoCalendario(
     val planeadas: List<PlaneadaCal> = emptyList(),
     val usadas: List<UsoCal> = emptyList(),
     val eventosGoogle: List<EventoGoogle> = emptyList(),
+    val pronosticos: List<Clima> = emptyList(),
+    val cargandoPronostico: Boolean = true,
+    val errorPronostico: String? = null,
     val googleConectado: Boolean = false,
     val cargandoGoogle: Boolean = false,
     val errorGoogle: String? = null,
@@ -61,9 +65,34 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
     )
     val estado: StateFlow<EstadoCalendario> = _estado.asStateFlow()
     private var trabajo: Job? = null
+    private var trabajoPronostico: Job? = null
     private var tokenGoogle: String? = null
 
-    init { cargar() }
+    init {
+        cargar()
+        actualizarPronostico()
+    }
+
+    fun actualizarPronostico() {
+        trabajoPronostico?.cancel()
+        _estado.update { it.copy(cargandoPronostico = true, errorPronostico = null) }
+        trabajoPronostico = viewModelScope.launch {
+            try {
+                val pronosticos = repo.pronosticoSemana()
+                _estado.update { it.copy(pronosticos = pronosticos, cargandoPronostico = false) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (err: Exception) {
+                _estado.update {
+                    it.copy(
+                        pronosticos = emptyList(),
+                        cargandoPronostico = false,
+                        errorPronostico = traducir(err),
+                    )
+                }
+            }
+        }
+    }
 
     fun cargar() {
         trabajo?.cancel() // descarta la respuesta de un mes anterior si se cambia rápido
@@ -143,7 +172,12 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
         cargar()
     }
 
-    fun elegir(f: String) = _estado.update { it.copy(elegido = f) }
+    fun elegir(f: String) {
+        val mes = YearMonth.from(LocalDate.parse(f))
+        val cambioMes = mes != _estado.value.mes
+        _estado.update { it.copy(elegido = f, mes = mes) }
+        if (cambioMes) cargar()
+    }
 
     fun ponerHoy(outfitId: String) {
         if (_estado.value.ocupado) return

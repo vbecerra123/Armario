@@ -1,7 +1,6 @@
-// "Planchar con IA": deja la prenda como recién planchada y bonita (sin arrugas, bien acomodada,
-// fondo crema de catálogo) sin cambiar la prenda. Lo pide la persona con un botón; no guarda nada en Storage:
-// la app muestra Antes/Después y sube la elegida al guardar.
-// Recibe { imagen: base64 o data URL (JPEG/PNG/WebP, ~1024 px), imagen_pequena: igual pero de máx. 500 px }
+// Edita fotos a petición de la persona; no guarda nada en Storage: la app muestra Antes/Después y sube la elegida al guardar.
+// Recibe { modo?: 'mejorar'|'planchar' (por defecto 'planchar'), imagen: base64 o data URL,
+//          imagen_pequena: igual pero de máx. 500 px }
 // y devuelve { imagen: base64, mime, modelo } o { error, codigo }.
 //
 // Proveedores, en el orden de PLANCHAR_CON (por defecto solo "cloudflare", que es gratis):
@@ -16,9 +15,10 @@
 //                    Los modelos de imagen suelen NO tener cupo gratis: la llave necesita facturación activa.
 //   IMG_MODEL        opcional; ids separados por coma que se prueban en orden si uno no existe o está ocupado
 //                    (por defecto gemini-3.1-flash-image-preview,gemini-2.5-flash-image)
-//   PLANCHADOS_POR_DIA  tope por persona en 24 h (por defecto 10), para que nadie gaste el cupo de todos.
+//   PLANCHADOS_POR_DIA  tope por persona en 24 h para mejorar y planchar (por defecto 10).
 //                    Se cuenta en usos_ia (tipo 'planchar'); cuenta cada intento, aunque la IA falle.
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
+import { promptFoto, type ModoEdicionFoto } from '../_shared/prompts_foto.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const LLAVE = Deno.env.get('GEMINI_API_KEY') ?? Deno.env.get('LLM_API_KEY')
@@ -33,24 +33,6 @@ const POR_DIA = Number(Deno.env.get('PLANCHADOS_POR_DIA') ?? 10)
 const MAX_BASE64 = 4_000_000 // ≈3 MB de imagen; la app manda ≈200–400 KB
 const PRESUPUESTO = 120_000 // la web espera 140 s
 const TIPOS = new Set(['image/jpeg', 'image/png', 'image/webp'])
-
-const INSTRUCCIONES = `Edit this photo into a clean catalog photo of the same clothing item or accessory.
-The source photo is the only authority for the garment's color. Color fidelity is the highest priority:
-preserve the exact original hue, shade, saturation, and color variation. Do not recolor, color-correct,
-white-balance, brighten, darken, desaturate, or enhance the garment's colors. Do not interpret the color
-from its name or from the background. Change only the garment's wrinkles and arrangement; preserve its
-original fabric appearance and natural color variation. If a wrinkle or fold is difficult to remove without
-changing the garment's color or details, keep it rather than inventing a replacement.
-Make the garment look freshly ironed and neatly presented:
-- Remove wrinkles, creases, crumples and fold marks; the fabric should look smooth, steamed and well cared for.
-- Arrange it neatly and symmetrically, front view, as if on an invisible mannequin or laid perfectly flat:
-  collar, sleeves, straps and hem straight and aligned, natural drape.
-- Remove everything that is not the garment: background, hanger, hands, person, furniture, other objects.
-- Solid warm off-white background (#F4F1EC) with a very soft, natural shadow; garment centered, filling about 80% of the frame.
-- Soft, even studio lighting that does not alter the garment's original colors.
-Keep the garment IDENTICAL: same colors and shades, pattern, print, texture, material, logos, text, buttons, zippers,
-pockets, seams, length and proportions. Do not recolor, redesign, add or remove any detail. If there are several
-garments, keep only the main one. Return only the edited image.`
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -81,13 +63,13 @@ async function reservarUso(cab: Record<string, string>, tipo: string, limite: nu
 }
 
 /** FLUX.2 [klein] 4B en Cloudflare Workers AI (gratis). `imagen` debe ser menor de 512×512. */
-async function pedirCloudflare(espera: number, imagen: string, mime: string) {
+async function pedirCloudflare(espera: number, imagen: string, mime: string, modo: ModoEdicionFoto) {
   if (!/^[0-9a-f]{32}$/i.test(CF_CUENTA ?? '')) {
     throw new ErrorHttp(500, 'cuenta_invalida', 'CLOUDFLARE_ACCOUNT_ID no es un Account ID (32 letras y números, no el correo). Cópialo del panel de Cloudflare.')
   }
   const inicio = Date.now()
   const form = new FormData()
-  form.append('prompt', `${INSTRUCCIONES}\nThe garment to edit is image 0.`)
+  form.append('prompt', `${promptFoto(modo)}\nThe garment to edit is image 0.`)
   form.append('input_image_0', new Blob([Uint8Array.from(atob(imagen), (c) => c.charCodeAt(0))], { type: mime }), 'prenda')
   form.append('width', '768')
   form.append('height', '1024')
@@ -114,7 +96,7 @@ async function pedirCloudflare(espera: number, imagen: string, mime: string) {
   const texto = await r.text()
   console.log('modelo', JSON.stringify({ modelo: CF_MODELO, ms: Date.now() - inicio, estado: r.status, ...(r.ok ? {} : { error: texto.slice(0, 400) }) }))
   if (r.status === 429 || /neuron|daily|quota|limit/i.test(r.ok ? '' : texto)) {
-    throw new ErrorHttp(429, 'limite', 'Se acabó el cupo gratis de hoy para planchar fotos. Mañana se renueva.')
+    throw new ErrorHttp(429, 'limite', 'Se acabó el cupo gratis de hoy para editar fotos. Mañana se renueva.')
   }
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'El token de Cloudflare no es válido o no tiene permiso de Workers AI.')
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo procesar la foto. Intenta con otra.')
@@ -122,13 +104,13 @@ async function pedirCloudflare(espera: number, imagen: string, mime: string) {
   const salida = j?.result?.image ?? j?.image
   if (typeof salida !== 'string' || !salida) {
     console.log('sin imagen', texto.slice(0, 300))
-    throw new ErrorHttp(422, 'sin_imagen', 'La IA no devolvió una imagen. Prueba con una foto donde la prenda se vea completa.')
+    throw new ErrorHttp(422, 'sin_imagen', 'No se pudo generar la edición. Intenta con otra luz o con más detalle de la prenda.')
   }
   const crudo = salida.replace(/^data:[^;]+;base64,/, '')
   return { imagen: crudo, mime: crudo.startsWith('/9j/') ? 'image/jpeg' : crudo.startsWith('iVBOR') ? 'image/png' : 'image/jpeg' }
 }
 
-async function pedir(modelo: string, espera: number, imagen: string, mime: string) {
+async function pedir(modelo: string, espera: number, imagen: string, mime: string, modo: ModoEdicionFoto) {
   const inicio = Date.now()
   let r: Response
   try {
@@ -136,7 +118,7 @@ async function pedir(modelo: string, espera: number, imagen: string, mime: strin
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': LLAVE! },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: INSTRUCCIONES }, { inline_data: { mime_type: mime, data: imagen } }] }],
+        contents: [{ parts: [{ text: promptFoto(modo) }, { inline_data: { mime_type: mime, data: imagen } }] }],
         generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '3:4' } },
       }),
       signal: AbortSignal.timeout(espera),
@@ -163,7 +145,7 @@ async function pedir(modelo: string, espera: number, imagen: string, mime: strin
   const parte = partes.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data)
   if (!parte) {
     console.log('sin imagen', JSON.stringify({ modelo, fin: datos?.candidates?.[0]?.finishReason, bloqueo: datos?.promptFeedback ?? null }))
-    throw new ErrorHttp(422, 'sin_imagen', 'La IA no devolvió una imagen. Prueba con una foto donde la prenda se vea completa.')
+    throw new ErrorHttp(422, 'sin_imagen', 'No se pudo generar la edición. Intenta con otra luz o con más detalle de la prenda.')
   }
   return { imagen: parte.inlineData.data as string, mime: (parte.inlineData.mimeType as string) ?? 'image/png' }
 }
@@ -175,9 +157,11 @@ Deno.serve(async (req) => {
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
     const apikey = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? ''
     if (!token) throw new ErrorHttp(401, 'sin_sesion', 'Inicia sesión para usar la IA.')
-    if (!PROVEEDORES.length) throw new ErrorHttp(503, 'sin_llave', 'Planchar con IA aún no está configurado (faltan CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN).')
+    if (!PROVEEDORES.length) throw new ErrorHttp(503, 'sin_llave', 'La edición de fotos con IA aún no está configurada.')
 
     const cuerpo = await req.json().catch(() => null)
+    const modo = cuerpo?.modo ?? 'planchar'
+    if (modo !== 'mejorar' && modo !== 'planchar') throw new ErrorHttp(400, 'modo', 'Elige mejorar o planchar la foto.')
     let imagen: unknown = cuerpo?.imagen
     let mime = typeof cuerpo?.mime === 'string' ? cuerpo.mime : 'image/jpeg'
     if (typeof imagen === 'string' && imagen.startsWith('data:')) {
@@ -200,7 +184,7 @@ Deno.serve(async (req) => {
     await usuario.body?.cancel()
     if (!usuario.ok) throw new ErrorHttp(401, 'sin_sesion', 'Tu sesión venció. Vuelve a entrar.')
     if (await reservarUso(cab, 'planchar', POR_DIA) < 0) {
-      throw new ErrorHttp(429, 'tope_diario', `Ya planchaste ${POR_DIA} fotos con IA en las últimas 24 horas. Mañana puedes seguir.`)
+      throw new ErrorHttp(429, 'tope_diario', `Ya usaste el límite de ${POR_DIA} ediciones de fotos con IA en las últimas 24 horas.`)
     }
 
     // modelos en orden: si uno no existe, está ocupado o falla, el siguiente (sin pasar del presupuesto)
@@ -209,8 +193,8 @@ Deno.serve(async (req) => {
     const inicio = Date.now()
     const intentos: { modelo: string; correr: (espera: number) => Promise<{ imagen: string; mime: string }> }[] = []
     for (const p of PROVEEDORES) {
-      if (p === 'cloudflare' && typeof pequena === 'string') intentos.push({ modelo: CF_MODELO, correr: (e) => pedirCloudflare(e, pequena as string, mimePequena) })
-      if (p === 'gemini') for (const m of MODELOS) intentos.push({ modelo: m, correr: (e) => pedir(m, e, imagen as string, mime) })
+      if (p === 'cloudflare' && typeof pequena === 'string') intentos.push({ modelo: CF_MODELO, correr: (e) => pedirCloudflare(e, pequena as string, mimePequena, modo) })
+      if (p === 'gemini') for (const m of MODELOS) intentos.push({ modelo: m, correr: (e) => pedir(m, e, imagen as string, mime, modo) })
     }
     if (!intentos.length) throw new ErrorHttp(400, 'sin_imagen', 'Falta la foto pequeña: actualiza la app.')
     for (const { modelo, correr } of intentos) {
@@ -228,6 +212,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (e instanceof ErrorHttp) return responder({ error: e.message, codigo: e.codigo }, e.estado)
     console.error(e)
-    return responder({ error: 'Algo falló al planchar la foto. Intenta de nuevo.', codigo: 'interno' }, 500)
+    return responder({ error: 'Algo falló al editar la foto con IA. Intenta de nuevo.', codigo: 'interno' }, 500)
   }
 })

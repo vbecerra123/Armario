@@ -69,7 +69,7 @@ fun ContenidoPintas(vm: PintasViewModel, onVerCalendario: (String) -> Unit, irAA
         if (e.estilo.isNotBlank()) {
             item {
                 Tarjeta {
-                    Text("💜 Lo que he aprendido de tu estilo", style = MaterialTheme.typography.titleLarge)
+                    Text("Lo que he aprendido de tu estilo", style = MaterialTheme.typography.titleLarge)
                     Text("${e.estilo} Lo tengo en cuenta al sugerirte pintas en Hoy y al ordenar las prendas en Armar.")
                 }
             }
@@ -79,7 +79,7 @@ fun ContenidoPintas(vm: PintasViewModel, onVerCalendario: (String) -> Unit, irAA
                 items(ReglasPintas.FILTROS) { (id, texto) -> Chip(texto, e.filtro == id, { vm.filtro(id) }) }
             }
         }
-        e.mensaje?.let { m -> item { Text(m, color = if (e.mensajeOk) Color(0xFF059669) else MaterialTheme.colorScheme.error) } }
+        e.mensaje?.let { m -> item { Text(m, color = if (e.mensajeOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) } }
         when {
             e.cargando -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             e.visibles.isEmpty() -> item {
@@ -142,7 +142,7 @@ private fun TarjetaPinta(p: Pinta, e: EstadoPintas, vm: PintasViewModel) {
         ReglasPintas.avisoNoDisponibles(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         val yaHoy = p.usos.any { it.fecha == e.hoy }
         e.paraFecha?.let { f ->
-            BotonDegradado("📅 Usar para ${ReglasArmar.nombreDia(f, e.hoy)}", { vm.usarPara(p) }, Modifier.fillMaxWidth(),
+            BotonDegradado("Usar para ${ReglasArmar.nombreDia(f, e.hoy)}", { vm.usarPara(p) }, Modifier.fillMaxWidth(),
                 cargando = ocupada, habilitado = !ocupada)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

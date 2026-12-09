@@ -3,33 +3,33 @@ package com.vbecerra.armarioia.ui.theme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// Colores de la web: Armario/docs/estilos.css (:root y tema oscuro). Acento "aurora".
-val Morado = Color(0xFF7C3AED)   // --a1, color de la marca
-val Rosa = Color(0xFFEC4899)     // --a2
-val Naranja = Color(0xFFF97316)  // --a3
+// Paleta cálida inspirada en lino, oliva y arcilla.
+val Oliva = Color(0xFF5C6B4F)
+val Terracota = Color(0xFF95583F)
+val Ocre = Color(0xFFA7834F)
 
 /** Fondo de la foto de catálogo (Fase 4). */
-val FondoCatalogo = Color(0xFFF4F1EC)
+val FondoCatalogo = Color(0xFFF3F0E7)
 
-/** --degradado: linear-gradient(135deg, a1, a2 55%, a3). */
-val Degradado = Brush.linearGradient(0f to Morado, 0.55f to Rosa, 1f to Naranja)
+/** Degradado suave para elementos ilustrativos secundarios. */
+val Degradado = Brush.linearGradient(0f to Oliva, 1f to Color(0xFF718064))
 
 // Claro
-val FondoClaro = Color(0xFFF6F4FF)        // --fondo
-val Fondo2Claro = Color(0xFFEDE9FE)       // --fondo-2
-val TarjetaClaro = Color(0xFFFFFFFF)      // --tarjeta-solida
-val TextoClaro = Color(0xFF1C1530)        // --texto
-val SuaveClaro = Color(0xFF6B6585)        // --suave
-val BordeClaro = Color(0x247C3AED)        // --borde rgba(124,58,237,.14)
-val OkClaro = Color(0xFF059669)           // --ok
-val ErrorClaro = Color(0xFFE11D48)        // --error
+val FondoClaro = Color(0xFFF6F4ED)
+val Fondo2Claro = Color(0xFFECEADF)
+val TarjetaClaro = Color(0xFFFFFEFA)
+val TextoClaro = Color(0xFF292D26)
+val SuaveClaro = Color(0xFF6E7167)
+val BordeClaro = Color(0xFFDCDDCF)
+val OkClaro = Color(0xFF497455)
+val ErrorClaro = Color(0xFFB3443D)
 
 // Oscuro
-val FondoOscuro = Color(0xFF0D0A1A)
-val Fondo2Oscuro = Color(0xFF181232)
-val TarjetaOscuro = Color(0xFF1C1634)
-val TextoOscuro = Color(0xFFF4F1FF)
-val SuaveOscuro = Color(0xFFA8A1C7)
-val BordeOscuro = Color(0x24C4B5FD)       // rgba(196,181,253,.14)
-val OkOscuro = Color(0xFF34D399)
-val ErrorOscuro = Color(0xFFFB7185)
+val FondoOscuro = Color(0xFF191B17)
+val Fondo2Oscuro = Color(0xFF262920)
+val TarjetaOscuro = Color(0xFF22251F)
+val TextoOscuro = Color(0xFFF1F0E8)
+val SuaveOscuro = Color(0xFFB1B4A7)
+val BordeOscuro = Color(0xFF3B4036)
+val OkOscuro = Color(0xFF9AC29A)
+val ErrorOscuro = Color(0xFFFFB4A9)

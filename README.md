@@ -162,11 +162,11 @@ Ten en cuenta:
 ---
 
 ### 10. Fotos de catálogo (gratis, en el dispositivo)
-**Web (Mi armario):** al elegir la foto, el navegador quita el fondo, centra la prenda sobre un fondo crema (#F4F1EC, 1080×1440) con una sombra suave y corrige un poco la luz y el color, medidos solo sobre la prenda. Muestra **Antes / Después** para elegir cuál guardar. La foto no sale del dispositivo y no hace falta ninguna llave.
+**Web y Android:** la mejora automática quita el fondo localmente, centra la prenda sobre un fondo crema (#F4F1EC) y conserva la foto original. No analiza ni reconstruye partes cortadas. El botón manual **✨ Mejorar con IA** envía la foto a `planchar-prenda`: identifica el tipo de prenda, limpia el fondo y puede inferir partes fuera del encuadre. La inferencia puede equivocarse; se muestra **Antes / Después** para revisar y elegir cuál guardar.
 
-- Casilla **Mejorar foto automáticamente** (activada por defecto) y botón **✨ Mejorar foto** para hacerlo a mano, también con fotos ya guardadas.
-- **Modo liviano**: usa un modelo pequeño. Las preferencias quedan guardadas en el navegador.
-- Si no se distingue la prenda o el modelo falla, solo se corrige la luz y el color, y siempre se puede guardar la original.
+- La mejora automática solo usa segmentación local (ML Kit en Android; BiRefNet/U-2-Netp en web); no envía la foto a la nube.
+- El botón manual con IA solo se ejecuta al pulsarlo. Antes de usarlo, la app informa que la foto se envía al proveedor configurado.
+- En web, **Modo liviano** selecciona el modelo local pequeño y las preferencias quedan guardadas en el navegador.
 
 | Modo | Modelo | Licencia | Descarga (una sola vez) |
 |---|---|---|---|
@@ -193,9 +193,9 @@ Para cambiar de modelo basta con volver a guardar `NVIDIA_VLM_MODEL`: no hay que
 
 ### 12. Planchar la prenda con IA (gratis, Cloudflare)
 
-El botón **👔 Planchar con IA** (web y celular) manda la foto a la función `planchar-prenda`. Un modelo que edita imágenes la devuelve como foto de catálogo: sin arrugas, bien acomodada, sobre fondo crema. Solo corre cuando la persona toca el botón. El resultado queda como "Después" y la original sigue disponible ("Antes" en la web, "↺ Usar original" en el celular), porque la IA a veces cambia un logo o un estampado.
+El botón **👔 Planchar con IA** (web y celular) manda la foto a `planchar-prenda`, con instrucciones para reconocer la construcción de la prenda, respetar mangas largas y conservar color, estampado y detalles mientras reduce arrugas. Si la foto corta una parte, el modelo intenta inferir una continuación plausible en vez de pedir una foto completa. **Mejorar con IA** usa la misma función con el modo `mejorar`: conserva la textura y las arrugas naturales, limpia el fondo y reconstruye partes cortadas. La IA puede inventar detalles; el resultado queda como "Después" y la foto original sigue disponible para comparar.
 
-Usa **FLUX.2 [klein] 4B** en [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/). El cupo gratis es de 10.000 "neuronas" al día por cuenta, unas 100 fotos al día entre todas las personas, y se renueva a las 00:00 UTC. Cloudflare solo acepta fotos de entrada menores de 512×512, así que la app manda también una copia pequeña.
+Usa **FLUX.2 [klein] 4B** en [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/). El cupo gratis es de 10.000 "neuronas" al día por cuenta, unas 100 fotos al día entre todas las personas, y se renueva a las 00:00 UTC. Cloudflare solo acepta fotos de entrada menores de 512×512, así que la app manda también una copia pequeña. Mejorar y planchar comparten el límite por persona (`PLANCHADOS_POR_DIA`, 10 por defecto).
 
 1. Crea una cuenta gratis en <https://dash.cloudflare.com>. Copia el **Account ID**, que está en la página de inicio, a la derecha, o en **Workers AI** → **Use REST API**.
 2. Crea un token en **My Profile** → **API Tokens** → **Create Token** → plantilla **Workers AI**.
@@ -354,7 +354,7 @@ npx supabase functions deploy vestir-pinta --use-api
   |---|---|---|
   | Mensajes al asistente | `ASISTENTE_POR_DIA` | 60 |
   | Llenar datos con IA | `ANALISIS_POR_DIA` | 40 |
-  | Planchar con IA | `PLANCHADOS_POR_DIA` | 10 |
+  | Mejorar/planchar con IA | `PLANCHADOS_POR_DIA` | 10 |
 
 - **Máximo por persona:** 500 prendas. Las fotos no tienen tope de cantidad; cada una puede pesar hasta 5 MB.
 - **Eliminar cuenta:** en Ajustes (web y app), la función `eliminar-cuenta` borra las fotos, todos los datos y el usuario. Es el derecho de supresión de la Ley 1581 de 2012.
@@ -386,5 +386,8 @@ La app nativa vive en `android/` (Kotlin, Jetpack Compose, Material 3, Navigatio
 - **Compilar y probar:** desde `android/`, `.\gradlew.bat assembleDebug testDebugUnitTest`.
 - **APK firmada:** `.\gradlew.bat assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`. La llave (`armario-ia.jks`) y sus contraseñas están en `~/.armario/` (fuera del repositorio). Sin esa llave no se pueden publicar actualizaciones: guárdala también en otro lugar seguro.
 - **Paquete:** `com.vbecerra.armarioia` (distinto al de la app Expo, que hay que desinstalar una vez).
-- **Funciones que usa:** `sugerir`, `armar`, `analizar-prenda`, `planchar-prenda`, `vestir-pinta`, `asistente` y `eliminar-cuenta`. Después de cambiar `_shared`, vuelve a desplegar `mcp`, `sugerir` y `armar`.
+- **Funciones que usa:** `sugerir`, `armar`, `analizar-prenda`, `planchar-prenda`, `vestir-pinta`, `asistente` y `eliminar-cuenta`. Después de cambiar prompts en `_shared`, vuelve a desplegar `planchar-prenda`; después de cambiar el motor, vuelve a desplegar `mcp`, `sugerir` y `armar`.
+- **Diseño:** la app usa una paleta cálida de lino, oliva y terracota, con titulares editoriales y controles de color sólido.
+- **Clima y capas:** Hoy muestra fecha, temperaturas y lluvia por franja, y permite actualizar el pronóstico. Las sugerencias evitan sumar abrigo a una prenda cálida en clima templado, salvo que haga falta una capa impermeable. Para aplicar cambios del motor, despliega de nuevo `sugerir` y `mcp`.
 - **Google Calendar en Android:** se conecta desde Calendario con autorización explícita y permisos de solo lectura. Los eventos y el token se mantienen en memoria durante la sesión; no se guardan en Supabase ni en el teléfono. Para conectar, habilita Google Calendar API y configura en el mismo proyecto de Google Cloud un cliente OAuth de tipo Android con el paquete `com.vbecerra.armarioia` y las huellas SHA-1 de debug/release.
+- **Pronóstico en el Calendario:** muestra los próximos siete días para la ciudad guardada en el perfil; al seleccionar un día se ven temperaturas y probabilidad de lluvia por franjas. Al armar una pinta para esa fecha, el análisis consulta el pronóstico de ese día y considera temperatura y lluvia. Requiere desplegar la versión actualizada de la función `sugerir`.
