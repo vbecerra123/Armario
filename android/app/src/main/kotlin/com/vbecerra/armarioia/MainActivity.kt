@@ -29,12 +29,13 @@ class MainActivity : ComponentActivity() {
             val estado by sesionVm.estado.collectAsStateWithLifecycle()
             // Apariencia elegida en Ajustes: automático (el del sistema), claro u oscuro.
             val tema by preferencias.tema.collectAsState(initial = "sistema")
+            val paleta by preferencias.paleta.collectAsState(initial = "lino")
             val oscuro = when (tema) {
                 "claro" -> false
                 "oscuro" -> true
                 else -> isSystemInDarkTheme()
             }
-            ArmarioIATheme(darkTheme = oscuro) { RaizApp(estado = estado) }
+            ArmarioIATheme(darkTheme = oscuro, paleta = paleta) { RaizApp(estado = estado) }
         }
     }
 }

@@ -77,6 +77,15 @@ class FotoCatalogoTest {
     }
 
     @Test
+    fun `la sugerencia no reemplaza la categoria que la persona eligio`() {
+        val estado = EstadoPrenda(
+            categorias = listOf(Categoria(2, "cárdigan", "abrigo")),
+            categoriaId = 2,
+        )
+        assertEquals(2, ReglasIA.aplicar(estado, sugerencia).categoriaId)
+    }
+
+    @Test
     fun `texto de la ia avisa si no esta muy segura`() {
         assertEquals(
             "Datos sugeridos con baja confianza: jean · Azul, azul, negro · rayas. Revísalos abajo antes de guardar.",

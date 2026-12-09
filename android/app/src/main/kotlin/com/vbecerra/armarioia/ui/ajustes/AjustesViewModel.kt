@@ -32,6 +32,7 @@ data class EstadoAjustes(
     val favoritos: Set<String> = emptySet(),
     val evitar: Set<String> = emptySet(),
     val tema: String = "sistema",
+    val paleta: String = "lino",
     val detalle: String = "breve",
     val estadoAsistente: String = "Comprobando…",
     val resumen: ResumenDatos? = null,
@@ -56,6 +57,7 @@ class AjustesViewModel(
     init {
         _estado.update { it.copy(correo = repo.correo(), proveedor = repo.proveedor(), desde = ReglasAjustes.miembroDesde(repo.creado())) }
         viewModelScope.launch { preferencias.tema.collect { t -> _estado.update { it.copy(tema = t) } } }
+        viewModelScope.launch { preferencias.paleta.collect { p -> _estado.update { it.copy(paleta = p) } } }
         viewModelScope.launch { preferencias.detalle.collect { d -> _estado.update { it.copy(detalle = d) } } }
         viewModelScope.launch {
             try {
@@ -89,6 +91,7 @@ class AjustesViewModel(
     }
 
     fun tema(t: String) = viewModelScope.launch { preferencias.cambiarTema(t) }
+    fun paleta(p: String) = viewModelScope.launch { preferencias.cambiarPaleta(p) }
     fun detalle(d: String) = viewModelScope.launch { preferencias.cambiarDetalle(d) }
 
     private fun guardar(tarjeta: String, exito: String, trabajo: suspend () -> Unit) {

@@ -55,6 +55,7 @@ npx supabase link --project-ref TU_PROJECT_REF
 npx supabase db push --remote
 ```
 Comprueba en **Table Editor** que aparecen las tablas `perfiles`, `prendas`, etc., y que `categorias` tiene 41 filas.
+La migración `20261209000000_categorias_personales.sql` añade categorías privadas por cuenta y habilita su uso seguro en prendas.
 
 ### 3. Publicar la web en GitHub Pages
 1. Edita `docs/config.js` con tu Project URL y tu publishable key.
@@ -387,7 +388,8 @@ La app nativa vive en `android/` (Kotlin, Jetpack Compose, Material 3, Navigatio
 - **APK firmada:** `.\gradlew.bat assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`. La llave (`armario-ia.jks`) y sus contraseñas están en `~/.armario/` (fuera del repositorio). Sin esa llave no se pueden publicar actualizaciones: guárdala también en otro lugar seguro.
 - **Paquete:** `com.vbecerra.armarioia` (distinto al de la app Expo, que hay que desinstalar una vez).
 - **Funciones que usa:** `sugerir`, `armar`, `analizar-prenda`, `planchar-prenda`, `vestir-pinta`, `asistente` y `eliminar-cuenta`. Después de cambiar prompts en `_shared`, vuelve a desplegar `planchar-prenda`; después de cambiar el motor, vuelve a desplegar `mcp`, `sugerir` y `armar`.
-- **Diseño:** la app usa una paleta cálida de lino, oliva y terracota, con titulares editoriales y controles de color sólido.
-- **Clima y capas:** Hoy muestra fecha, temperaturas y lluvia por franja, y permite actualizar el pronóstico. Las sugerencias evitan sumar abrigo a una prenda cálida en clima templado, salvo que haga falta una capa impermeable. Para aplicar cambios del motor, despliega de nuevo `sugerir` y `mcp`.
-- **Google Calendar en Android:** se conecta desde Calendario con autorización explícita y permisos de solo lectura. Los eventos y el token se mantienen en memoria durante la sesión; no se guardan en Supabase ni en el teléfono. Para conectar, habilita Google Calendar API y configura en el mismo proyecto de Google Cloud un cliente OAuth de tipo Android con el paquete `com.vbecerra.armarioia` y las huellas SHA-1 de debug/release.
+- **Diseño:** el logo de percha se comparte entre el encabezado, el ícono y el inicio. En Ajustes se elige entre cuatro paletas; la selección se guarda en el teléfono y funciona en modo claro u oscuro.
+- **Categorías propias:** el selector de tipo de prenda incluye «+ Crear categoría». Cada categoría queda asociada a la cuenta y a un grupo; aplicar la migración `20261209000000_categorias_personales.sql` antes de usar esta función.
+- **Clima y recomendaciones:** Hoy considera temperatura, lluvia y ocasión, y reparte las propuestas entre más prendas, dando descanso a las usadas recientemente sin ignorar gustos e historial. Tras cambiar el motor, regenera `docs/lib/motor.js` y despliega de nuevo `mcp`, `sugerir` y `armar`.
+- **Google Calendar en Android:** se autoriza desde Calendario con permisos de solo lectura; la app recupera el acceso silenciosamente al volver a esa pantalla, sin guardar el token en Supabase ni en el teléfono. El permiso se revoca desde Ajustes. Para conectar, habilita Google Calendar API y configura en el mismo proyecto de Google Cloud un cliente OAuth de tipo Android con el paquete `com.vbecerra.armarioia` y las huellas SHA-1 de debug/release.
 - **Pronóstico en el Calendario:** muestra los próximos siete días para la ciudad guardada en el perfil; al seleccionar un día se ven temperaturas y probabilidad de lluvia por franjas. Al armar una pinta para esa fecha, el análisis consulta el pronóstico de ese día y considera temperatura y lluvia. Requiere desplegar la versión actualizada de la función `sugerir`.

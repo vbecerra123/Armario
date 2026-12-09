@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -32,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,11 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.Scope
 import com.vbecerra.armarioia.BuildConfig
+import com.vbecerra.armarioia.datos.ALCANCES_GOOGLE_CALENDAR
 import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
+import com.vbecerra.armarioia.ui.theme.PALETAS_FONDO
 import kotlinx.coroutines.launch
 
 /** Ajustes (docs/ajustes.html): las mismas tarjetas que la web. */
@@ -61,9 +69,13 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
     val e by vm.estado.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
+    val googleClient = remember(contexto) { Identity.getAuthorizationClient(contexto) }
+    val googleScopes = remember { ALCANCES_GOOGLE_CALENDAR.map(::Scope) }
     val urlMcp = BuildConfig.SUPABASE_URL + ReglasAjustes.URL_MCP_RUTA
     var avisoCopia by rememberSaveable { mutableStateOf<String?>(null) }
     var avisoExportar by rememberSaveable { mutableStateOf<String?>(null) }
+    var avisoGoogle by rememberSaveable { mutableStateOf<String?>(null) }
+    var revocandoGoogle by rememberSaveable { mutableStateOf(false) }
 
     // "Descargar mis datos (JSON)": la persona elige dónde guardar el archivo.
     val guardarArchivo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -138,7 +150,61 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
                 Titulo("Apariencia")
                 Etiqueta("Tema")
                 Segmentado(listOf("sistema" to "Automático", "claro" to "Claro", "oscuro" to "Oscuro"), e.tema) { vm.tema(it) }
-                Text("Se guarda en este teléfono.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Etiqueta("Colores de la app")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PALETAS_FONDO.forEach { paleta ->
+                        FilterChip(
+                            selected = e.paleta == paleta.id,
+                            onClick = { vm.paleta(paleta.id) },
+                            label = { Text(paleta.nombre) },
+                            leadingIcon = {
+                                Box(
+                                    Modifier.size(14.dp)
+                                        .background(paleta.muestra, CircleShape)
+                                        .border(1.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
+                                )
+                            },
+                            shape = MaterialTheme.shapes.extraLarge,
+                        )
+                    }
+                }
+                Text(
+                    "Se guarda en este teléfono y funciona con el tema claro u oscuro.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // Google Calendar
+        item {
+            Tarjeta {
+                Titulo("Google Calendar")
+                Text(
+                    "La conexión se recupera automáticamente al abrir Calendario. Desde aquí puedes revocar el permiso de lectura.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = {
+                        revocandoGoogle = true
+                        avisoGoogle = null
+                        val solicitud = RevokeAccessRequest.builder().setScopes(googleScopes).build()
+                        googleClient.revokeAccess(solicitud)
+                            .addOnSuccessListener {
+                                revocandoGoogle = false
+                                avisoGoogle = "Google Calendar desconectado. Puedes volver a conectarlo desde Calendario."
+                            }
+                            .addOnFailureListener { err ->
+                                revocandoGoogle = false
+                                avisoGoogle = err.message ?: "No se pudo revocar el acceso a Google Calendar."
+                            }
+                    },
+                    enabled = !revocandoGoogle,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (revocandoGoogle) "Desconectando…" else "Desconectar Google Calendar")
+                }
+                avisoGoogle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         // Asistente

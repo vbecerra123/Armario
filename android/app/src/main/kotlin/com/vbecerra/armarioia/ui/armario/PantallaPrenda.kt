@@ -98,6 +98,7 @@ import java.io.File
 class AccionesPrenda(
     val nombre: (String) -> Unit = {},
     val categoria: (Int) -> Unit = {},
+    val crearCategoria: (String, String) -> Unit = { _, _ -> },
     val alternarColor: (String) -> Unit = {},
     val otroColor: (String) -> Unit = {},
     val agregarOtroColor: () -> Unit = {},
@@ -142,7 +143,8 @@ fun PantallaPrenda(prendaId: String?, onCerrar: () -> Unit) {
     FormularioPrenda(
         estado = estado,
         acciones = AccionesPrenda(
-            nombre = vm::nombre, categoria = vm::categoria, alternarColor = vm::alternarColor, otroColor = vm::otroColor,
+            nombre = vm::nombre, categoria = vm::categoria, crearCategoria = vm::crearCategoria,
+            alternarColor = vm::alternarColor, otroColor = vm::otroColor,
             agregarOtroColor = vm::agregarOtroColor, estampado = vm::estampado, material = vm::material,
             formalidad = vm::formalidad, calidez = vm::calidez, aptaLluvia = vm::aptaLluvia, favorita = vm::favorita,
             alternarOcasion = vm::alternarOcasion, estado = vm::estadoPrenda, notas = vm::notas,
@@ -207,7 +209,10 @@ fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            SelectorCategoria(estado.categorias, estado.categoriaId, acciones.categoria)
+            SelectorCategoria(
+                estado.categorias, estado.categoriaId, estado.creandoCategoria, estado.aviso,
+                acciones.categoria, acciones.crearCategoria,
+            )
 
             Seccion("Colores", "(el primero que marques es el principal)") {
                 val extras = estado.colores.filter { Catalogos.muestra(it) == null }
@@ -425,10 +430,32 @@ private fun Ayuda(texto: String, color: Color = MaterialTheme.colorScheme.onSurf
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SelectorCategoria(categorias: List<Categoria>, elegida: Int?, onElegir: (Int) -> Unit) {
+private fun SelectorCategoria(
+    categorias: List<Categoria>,
+    elegida: Int?,
+    creando: Boolean,
+    aviso: String?,
+    onElegir: (Int) -> Unit,
+    onCrear: (String, String) -> Unit,
+) {
     var abierto by rememberSaveable { mutableStateOf(false) }
+    var dialogoCrear by rememberSaveable { mutableStateOf(false) }
+    var nombreNuevo by rememberSaveable { mutableStateOf("") }
+    var grupoNuevo by rememberSaveable { mutableStateOf("") }
+    var categoriaAnterior by rememberSaveable { mutableStateOf<Int?>(null) }
+    fun cerrarDialogo() {
+        if (creando) return
+        dialogoCrear = false
+        nombreNuevo = ""
+        grupoNuevo = ""
+    }
+    LaunchedEffect(elegida, creando) {
+        if (dialogoCrear && !creando && elegida != null && elegida != categoriaAnterior) {
+            cerrarDialogo()
+        }
+    }
     val texto = categorias.firstOrNull { it.id == elegida }?.nombre ?: "Elige…"
     ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
         OutlinedTextField(
@@ -452,7 +479,71 @@ private fun SelectorCategoria(categorias: List<Categoria>, elegida: Int?, onEleg
                     DropdownMenuItem(text = { Text(c.nombre) }, onClick = { onElegir(c.id); abierto = false })
                 }
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("+ Crear categoría", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) },
+                onClick = { abierto = false; dialogoCrear = true },
+            )
         }
+    }
+    if (dialogoCrear) {
+        val duplicada = nombreNuevo.isNotBlank() && categorias.any {
+            it.nombre.trim().equals(nombreNuevo.trim(), ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { cerrarDialogo() },
+            title = { Text("Nueva categoría") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = nombreNuevo,
+                        onValueChange = { nombreNuevo = it.take(40) },
+                        label = { Text("Nombre") },
+                        placeholder = { Text("Ej. Cárdigan largo") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done,
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    Text("¿En qué grupo aparece?", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogos.GRUPOS.drop(1).forEach { (grupo, etiqueta) ->
+                            FilterChip(
+                                selected = grupoNuevo == grupo,
+                                onClick = { grupoNuevo = grupo },
+                                label = { Text(etiqueta) },
+                                shape = MaterialTheme.shapes.extraLarge,
+                                colors = coloresChip(),
+                            )
+                        }
+                    }
+                    Text(
+                        "El grupo define cómo se combina la prenda.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (duplicada) {
+                        Text("Ya tienes una categoría con ese nombre.", color = MaterialTheme.colorScheme.error)
+                    } else if (aviso != null && !creando) {
+                        Text(aviso, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        categoriaAnterior = elegida
+                        onCrear(nombreNuevo.trim(), grupoNuevo)
+                    },
+                    enabled = nombreNuevo.isNotBlank() && grupoNuevo.isNotBlank() && !duplicada && !creando,
+                ) { Text(if (creando) "Creando…" else "Crear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { cerrarDialogo() }, enabled = !creando) { Text("Cancelar") }
+            },
+        )
     }
 }
 

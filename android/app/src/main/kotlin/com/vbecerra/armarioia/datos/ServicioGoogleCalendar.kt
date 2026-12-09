@@ -20,6 +20,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+val ALCANCES_GOOGLE_CALENDAR = listOf(
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+)
+
 data class EventoGoogle(
     val id: String,
     val titulo: String,

@@ -30,6 +30,7 @@ export interface Pedido {
   evitarIds?: string[]
   coloresEvitar?: string[]
   cantidad?: number
+  fecha?: string
   estilo?: Estilo // lo aprendido de sus pintas (aprenderEstilo); sin esto, solo reglas
 }
 
@@ -167,6 +168,18 @@ function grupoEfectivo(p: Prenda, ocasion?: string): Grupo | null {
   return p.grupo
 }
 
+function penalizacionUso(p: Prenda, fecha?: string): number {
+  const veces = Math.max(0, Math.min(20, p.veces_usada ?? 0))
+  let reciente = 0
+  if (fecha && p.ultimo_uso) {
+    const objetivo = Date.parse(`${fecha.slice(0, 10)}T12:00:00Z`)
+    const ultimo = Date.parse(`${p.ultimo_uso.slice(0, 10)}T12:00:00Z`)
+    const dias = (objetivo - ultimo) / 86_400_000
+    if (Number.isFinite(dias) && dias >= 0 && dias < 7) reciente = 0.6 * (1 - dias / 7)
+  }
+  return veces * 0.02 + reciente
+}
+
 export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Candidato[] {
   const { ocasion, formalidad, temperatura, probLluvia = 0, incluirPrendaId, cantidad = 5 } = pedido
   const evitar = new Set(pedido.evitarIds ?? [])
@@ -252,15 +265,14 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
           if (occ > 0) razones.push(`apto para ${ocasion}`)
         }
 
-        // gustos (favoritas + estilo aprendido de sus pintas) y rotación
+        // Gustos y rotación reciente: prioriza lo que le gusta sin repetir siempre lo mismo.
         const gustos = 0.3 * piezas.filter((p) => p.favorita).length
         const estilo = gustoPinta(pedido.estilo, piezas)
         if (estilo.parecida) razones.push('va con tu estilo (se parece a pintas que te gustan)')
-        // con estilo aprendido, rotar pesa menos: no castigar lo que usa porque le gusta
-        const rotacion = -(pedido.estilo?.pintas ? 0.02 : 0.05) * piezas.reduce((a, p) => a + p.veces_usada, 0)
+        const rotacion = -piezas.reduce((s, p) => s + penalizacionUso(p, pedido.fecha), 0)
         const sinZapato = zapato || sinZapatoOk ? 0 : -3
 
-        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.5 + rotacion + sinZapato
+        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.15 + rotacion + sinZapato
         candidatos.push({
           puntaje: Math.round(puntaje * 100) / 100,
           razones,
@@ -273,15 +285,34 @@ export function generarCombinaciones(armario: Prenda[], pedido: Pedido = {}): Ca
 
   candidatos.sort((a, b) => b.puntaje - a.puntaje)
 
-  // diversidad: no repetir la misma base (superior+inferior o vestido) en el top
+  // Elige de forma voraz: evita repetir bases y penaliza compartir demasiadas prendas entre propuestas.
   const vistos = new Set<string>()
+  const usos = new Map<string, number>()
   const elegidos: Candidato[] = []
-  for (const c of candidatos) {
-    const clave = c.prendas.filter((p) => !['calzado', 'abrigo'].includes(p.grupo)).map((p) => p.id).sort().join('+')
-    if (vistos.has(clave)) continue
-    vistos.add(clave)
-    elegidos.push(c)
-    if (elegidos.length >= cantidad) break
+  while (elegidos.length < cantidad) {
+    let mejor: Candidato | undefined
+    let mejorClave = ''
+    let mejorPuntaje = -Infinity
+    for (const candidato of candidatos) {
+      const clave = candidato.prendas
+        .filter((p) => !['calzado', 'abrigo'].includes(p.grupo))
+        .map((p) => p.id).sort().join('+')
+      if (vistos.has(clave)) continue
+      const repeticion = candidato.prendas.reduce((s, p) => {
+        const peso = ['calzado', 'abrigo'].includes(p.grupo) ? 0.2 : 1
+        return s + (usos.get(p.id) ?? 0) * peso
+      }, 0)
+      const ajustado = candidato.puntaje - repeticion * 0.8
+      if (ajustado > mejorPuntaje) {
+        mejor = candidato
+        mejorClave = clave
+        mejorPuntaje = ajustado
+      }
+    }
+    if (!mejor) break
+    vistos.add(mejorClave)
+    elegidos.push(mejor)
+    for (const p of mejor.prendas) usos.set(p.id, (usos.get(p.id) ?? 0) + 1)
   }
   return elegidos
 }

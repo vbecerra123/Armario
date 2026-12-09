@@ -165,7 +165,8 @@ async function sugerir() {
 
     const estilo = await cargarEstilo(supabase) // lo que ha aprendido de tus pintas (null si falla)
     candidatos = generarCombinaciones(armario, {
-      ocasion, formalidad, temperatura, probLluvia, coloresEvitar: perfil.colores_evitar ?? [], cantidad: 9,
+      ocasion, formalidad, temperatura, probLluvia, fecha: hoy,
+      coloresEvitar: perfil.colores_evitar ?? [], cantidad: 9,
       estilo: estilo ?? undefined,
     })
     mostrados = new Set()

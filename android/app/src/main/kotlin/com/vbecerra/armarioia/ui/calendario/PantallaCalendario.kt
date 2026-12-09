@@ -1,7 +1,6 @@
 package com.vbecerra.armarioia.ui.calendario
 
 import android.app.Activity
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +28,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +44,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,12 +55,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import coil3.compose.AsyncImage
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.vbecerra.armarioia.datos.EventoGoogle
 import com.vbecerra.armarioia.datos.Clima
+import com.vbecerra.armarioia.datos.ALCANCES_GOOGLE_CALENDAR
 import com.vbecerra.armarioia.datos.OutfitCal
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.ui.armar.FotosPinta
@@ -79,12 +85,7 @@ fun PantallaCalendario(
     val e by vm.estado.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val googleClient = remember(context) { Identity.getAuthorizationClient(context) }
-    val googleScopes = remember {
-        listOf(
-            Scope("https://www.googleapis.com/auth/calendar.events.readonly"),
-            Scope("https://www.googleapis.com/auth/calendar.calendarlist.readonly"),
-        )
-    }
+    val googleScopes = remember { ALCANCES_GOOGLE_CALENDAR.map(::Scope) }
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { resultado ->
         val intent = resultado.data
         if (intent == null) {
@@ -117,20 +118,28 @@ fun PantallaCalendario(
         }
     }
 
-    fun conectarGoogle() {
+    fun autorizarGoogle(silenciosa: Boolean) {
+        if (!vm.iniciarAutorizacionGoogle()) return
         val solicitud = AuthorizationRequest.builder().setRequestedScopes(googleScopes).build()
         googleClient.authorize(solicitud)
             .addOnSuccessListener { resultado ->
                 if (resultado.hasResolution()) {
-                    val pendingIntent = resultado.pendingIntent
-                    if (pendingIntent == null) {
-                        vm.mostrarErrorGoogle("Google requiere autorización, pero no entregó una pantalla para continuar.")
+                    if (silenciosa) {
+                        vm.desconectarGoogle()
                     } else {
-                        authLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                        val pendingIntent = resultado.pendingIntent
+                        if (pendingIntent == null) {
+                            vm.mostrarErrorGoogle("Google requiere autorización, pero no entregó una pantalla para continuar.")
+                        } else {
+                            authLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                        }
                     }
                 } else {
                     val token = resultado.accessToken
-                    if (token.isNullOrBlank()) vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
+                    if (token.isNullOrBlank()) {
+                        if (silenciosa) vm.desconectarGoogle()
+                        else vm.mostrarErrorGoogle("Google no entregó un token de acceso.")
+                    }
                     else vm.conectarGoogle(token)
                 }
             }
@@ -139,13 +148,13 @@ fun PantallaCalendario(
             }
     }
 
-    fun desconectarGoogle() {
-        val solicitud = RevokeAccessRequest.builder().setScopes(googleScopes).build()
-        googleClient.revokeAccess(solicitud)
-            .addOnSuccessListener { vm.desconectarGoogle() }
-            .addOnFailureListener { err ->
-                vm.mostrarErrorGoogle(err.message ?: "No se pudo revocar el acceso a Google Calendar.")
-            }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, googleClient) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) autorizarGoogle(silenciosa = true)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LazyColumn(
@@ -163,19 +172,17 @@ fun PantallaCalendario(
             Tarjeta {
                 Text("Google Calendar", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (e.googleConectado) "Conectado durante esta sesión. Tus eventos no se guardan en Armario."
+                    if (e.googleConectado) "Conectado. La conexión se recupera automáticamente al volver a Calendario."
                     else "Conecta tu cuenta para ver los eventos de los calendarios seleccionados.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = ::conectarGoogle, enabled = !e.cargandoGoogle) {
-                        Text(if (e.googleConectado) "Actualizar eventos" else "Conectar Google")
-                    }
-                    if (e.googleConectado) {
-                        TextButton(onClick = ::desconectarGoogle) { Text("Desconectar") }
+                if (!e.googleConectado && !e.verificandoGoogle) {
+                    Button(onClick = { autorizarGoogle(silenciosa = false) }) {
+                        Text("Conectar Google")
                     }
                 }
-                if (e.cargandoGoogle) Text("Cargando eventos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (e.verificandoGoogle) Text("Comprobando conexión…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (e.cargandoGoogle) Text("Actualizando eventos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 e.errorGoogle?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }
@@ -198,6 +205,12 @@ fun PantallaCalendario(
 @Composable
 private fun PronosticoSemana(e: EstadoCalendario, vm: CalendarioViewModel) {
     val hoyPronostico = e.pronosticos.firstOrNull()?.fecha ?: e.hoy
+    val listaPronostico = rememberLazyListState()
+    val indiceElegido = e.pronosticos.indexOfFirst { it.fecha == e.elegido }
+    LaunchedEffect(indiceElegido) {
+        if (indiceElegido >= 0) listaPronostico.animateScrollToItem(indiceElegido)
+    }
+
     Tarjeta {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Próximos 7 días", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -214,11 +227,18 @@ private fun PronosticoSemana(e: EstadoCalendario, vm: CalendarioViewModel) {
                 Text("No hay pronóstico disponible.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> {
                 Text(e.pronosticos.first().ciudad, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                Text(
+                    "Desliza para ver más días  →",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LazyRow(
+                    state = listaPronostico,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(end = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    e.pronosticos.forEach { clima ->
+                    items(e.pronosticos, key = { it.fecha }) { clima ->
                         val seleccionado = clima.fecha == e.elegido
                         Column(
                             Modifier

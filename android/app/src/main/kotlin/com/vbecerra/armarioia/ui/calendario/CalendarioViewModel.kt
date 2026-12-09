@@ -37,6 +37,7 @@ data class EstadoCalendario(
     val cargandoPronostico: Boolean = true,
     val errorPronostico: String? = null,
     val googleConectado: Boolean = false,
+    val verificandoGoogle: Boolean = true,
     val cargandoGoogle: Boolean = false,
     val errorGoogle: String? = null,
     val urls: Map<String, String> = emptyMap(),
@@ -67,6 +68,7 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
     private var trabajo: Job? = null
     private var trabajoPronostico: Job? = null
     private var tokenGoogle: String? = null
+    private var autorizacionGoogleEnCurso = false
 
     init {
         cargar()
@@ -147,25 +149,38 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
 
     fun conectarGoogle(token: String) {
         if (token.isBlank()) return mostrarErrorGoogle("Google no entregó un token de acceso.")
+        autorizacionGoogleEnCurso = false
         tokenGoogle = token
-        _estado.update { it.copy(googleConectado = true, errorGoogle = null) }
+        _estado.update { it.copy(googleConectado = true, verificandoGoogle = false, errorGoogle = null) }
         cargar()
     }
 
+    fun iniciarAutorizacionGoogle(): Boolean {
+        if (autorizacionGoogleEnCurso) return false
+        autorizacionGoogleEnCurso = true
+        _estado.update { it.copy(verificandoGoogle = true, errorGoogle = null) }
+        return true
+    }
+
     fun desconectarGoogle() {
+        autorizacionGoogleEnCurso = false
         trabajo?.cancel()
         tokenGoogle = null
         _estado.update {
             it.copy(
                 eventosGoogle = emptyList(),
                 googleConectado = false,
+                verificandoGoogle = false,
                 cargandoGoogle = false,
                 errorGoogle = null,
             )
         }
     }
 
-    fun mostrarErrorGoogle(mensaje: String) = _estado.update { it.copy(errorGoogle = mensaje, cargandoGoogle = false) }
+    fun mostrarErrorGoogle(mensaje: String) {
+        autorizacionGoogleEnCurso = false
+        _estado.update { it.copy(errorGoogle = mensaje, verificandoGoogle = false, cargandoGoogle = false) }
+    }
 
     fun moverMes(n: Long) {
         _estado.update { it.copy(mes = it.mes.plusMonths(n)) }

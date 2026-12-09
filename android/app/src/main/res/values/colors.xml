@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- De Armario/docs/estilos.css -->
-    <color name="morado_marca">#7C3AED</color>
-    <color name="fondo">#F6F4FF</color>
+    <color name="oliva_marca">#5C6B4F</color>
+    <color name="fondo">#F6F4ED</color>
 </resources>

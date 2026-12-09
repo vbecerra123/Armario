@@ -22,6 +22,7 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
     private val autoMejorarClave = booleanPreferencesKey("auto_mejorar_foto")
     private val modoVistaClave = stringPreferencesKey("modo_vista")
     private val temaClave = stringPreferencesKey("tema")
+    private val paletaClave = stringPreferencesKey("paleta_fondo")
 
     /** "Ver cómo se ve": el último modo elegido (como `armario-vista-modo` en la web). */
     val modoVista: Flow<String> = contexto.almacen.data.map { it[modoVistaClave] ?: "maniqui" }
@@ -36,6 +37,10 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
     /** Apariencia: "sistema", "claro" u "oscuro". */
     val tema: Flow<String> = contexto.almacen.data.map { it[temaClave] ?: "sistema" }
     suspend fun cambiarTema(tema: String) { contexto.almacen.edit { it[temaClave] = tema } }
+
+    /** Paleta de fondos y acentos (se mantiene separada del modo claro/oscuro). */
+    val paleta: Flow<String> = contexto.almacen.data.map { it[paletaClave] ?: "lino" }
+    suspend fun cambiarPaleta(paleta: String) { contexto.almacen.edit { it[paletaClave] = paleta } }
 
     /** Quitar el fondo localmente al elegir una foto: activado por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }

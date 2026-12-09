@@ -185,6 +185,7 @@ async function sugerir(supabase: Db, usuarioId: string, p: Pedido) {
 
   const candidatos = generarCombinaciones(armario.data as Prenda[], {
     ocasion, formalidad, temperatura, probLluvia,
+    fecha: p.fecha,
     coloresEvitar: perfil.colores_evitar ?? [],
     evitarIds: p.evitar_ids, incluirPrendaId: p.incluir_prenda_id,
     cantidad: p.cantidad,

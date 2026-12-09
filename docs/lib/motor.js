@@ -122,6 +122,17 @@ function grupoEfectivo(p, ocasion) {
   if (p.grupo === "deporte") return ocasion === "deporte" ? "completo" : null;
   return p.grupo;
 }
+function penalizacionUso(p, fecha) {
+  const veces = Math.max(0, Math.min(20, p.veces_usada ?? 0));
+  let reciente = 0;
+  if (fecha && p.ultimo_uso) {
+    const objetivo = Date.parse(`${fecha.slice(0, 10)}T12:00:00Z`);
+    const ultimo = Date.parse(`${p.ultimo_uso.slice(0, 10)}T12:00:00Z`);
+    const dias = (objetivo - ultimo) / 864e5;
+    if (Number.isFinite(dias) && dias >= 0 && dias < 7) reciente = 0.6 * (1 - dias / 7);
+  }
+  return veces * 0.02 + reciente;
+}
 function generarCombinaciones(armario, pedido = {}) {
   const { ocasion, formalidad, temperatura, probLluvia = 0, incluirPrendaId, cantidad = 5 } = pedido;
   const evitar = new Set(pedido.evitarIds ?? []);
@@ -147,6 +158,10 @@ function generarCombinaciones(armario, pedido = {}) {
         const piezas = [...base, abrigo, zapato].filter(Boolean);
         if (incluirPrendaId && !piezas.some((p) => p.id === incluirPrendaId)) continue;
         const razones = [];
+        const baseCalidez = Math.max(...base.map((p) => p.calidez));
+        const capaImpermeableNecesaria = probLluvia >= 50 && !!abrigo?.apta_lluvia;
+        const dobleCapaExcesiva = !!abrigo && baseCalidez >= 4 && (temperatura === void 0 || temperatura >= 10) && !capaImpermeableNecesaria;
+        if (dobleCapaExcesiva) continue;
         let sumaColor = 0, pares = 0;
         for (let i = 0; i < piezas.length; i++) {
           for (let j = i + 1; j < piezas.length; j++) {
@@ -165,7 +180,6 @@ function generarCombinaciones(armario, pedido = {}) {
         const estampado = estampados === 1 ? 0.5 : 0;
         if (estampados === 1) razones.push("un solo estampado protagonista");
         let clima = 0;
-        const baseCalidez = Math.max(...base.map((p) => p.calidez));
         const total = baseCalidez + (abrigo ? abrigo.calidez * 0.7 : 0);
         if (necesario !== void 0) {
           clima = -Math.abs(total - necesario) * 0.6;
@@ -195,9 +209,9 @@ function generarCombinaciones(armario, pedido = {}) {
         const gustos = 0.3 * piezas.filter((p) => p.favorita).length;
         const estilo = gustoPinta(pedido.estilo, piezas);
         if (estilo.parecida) razones.push("va con tu estilo (se parece a pintas que te gustan)");
-        const rotacion = -(pedido.estilo?.pintas ? 0.02 : 0.05) * piezas.reduce((a, p) => a + p.veces_usada, 0);
+        const rotacion = -piezas.reduce((s, p) => s + penalizacionUso(p, pedido.fecha), 0);
         const sinZapato = zapato || sinZapatoOk ? 0 : -3;
-        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.5 + rotacion + sinZapato;
+        const puntaje = color * 1.5 + coherencia + objetivo + estampado + clima + lluvia + occ + gustos + estilo.valor * 1.15 + rotacion + sinZapato;
         candidatos.push({
           puntaje: Math.round(puntaje * 100) / 100,
           razones,
@@ -208,13 +222,30 @@ function generarCombinaciones(armario, pedido = {}) {
   }
   candidatos.sort((a, b) => b.puntaje - a.puntaje);
   const vistos = /* @__PURE__ */ new Set();
+  const usos = /* @__PURE__ */ new Map();
   const elegidos = [];
-  for (const c of candidatos) {
-    const clave = c.prendas.filter((p) => !["calzado", "abrigo"].includes(p.grupo)).map((p) => p.id).sort().join("+");
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
-    elegidos.push(c);
-    if (elegidos.length >= cantidad) break;
+  while (elegidos.length < cantidad) {
+    let mejor;
+    let mejorClave = "";
+    let mejorPuntaje = -Infinity;
+    for (const candidato of candidatos) {
+      const clave = candidato.prendas.filter((p) => !["calzado", "abrigo"].includes(p.grupo)).map((p) => p.id).sort().join("+");
+      if (vistos.has(clave)) continue;
+      const repeticion = candidato.prendas.reduce((s, p) => {
+        const peso = ["calzado", "abrigo"].includes(p.grupo) ? 0.2 : 1;
+        return s + (usos.get(p.id) ?? 0) * peso;
+      }, 0);
+      const ajustado = candidato.puntaje - repeticion * 0.8;
+      if (ajustado > mejorPuntaje) {
+        mejor = candidato;
+        mejorClave = clave;
+        mejorPuntaje = ajustado;
+      }
+    }
+    if (!mejor) break;
+    vistos.add(mejorClave);
+    elegidos.push(mejor);
+    for (const p of mejor.prendas) usos.set(p.id, (usos.get(p.id) ?? 0) + 1);
   }
   return elegidos;
 }

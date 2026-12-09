@@ -46,6 +46,7 @@ data class EstadoPrenda(
     val cargando: Boolean = true,
     val esNueva: Boolean = true,
     val categorias: List<Categoria> = emptyList(),
+    val creandoCategoria: Boolean = false,
     val ocasiones: List<Ocasion> = emptyList(),
     // campos del formulario (mismos que docs/armario.html, más material)
     val nombre: String = "",
@@ -102,10 +103,10 @@ data class EstadoPrenda(
 
 /** Lógica pura del formulario con IA (probada con pruebas unitarias). */
 object ReglasIA {
-    /** aplicarSugerencia() de docs/armario.js: el nombre solo si estaba vacío; lo demás se reemplaza. */
+    /** La IA rellena datos, pero conserva el nombre y la categoría que la persona ya corrigió. */
     fun aplicar(e: EstadoPrenda, s: SugerenciaIA): EstadoPrenda = e.copy(
         nombre = e.nombre.ifBlank { s.nombreSugerido },
-        categoriaId = if (e.categorias.isEmpty() || e.categorias.any { it.id == s.categoriaId }) s.categoriaId else e.categoriaId,
+        categoriaId = e.categoriaId ?: if (e.categorias.isEmpty() || e.categorias.any { it.id == s.categoriaId }) s.categoriaId else null,
         colores = s.colores.map { it.lowercase(Locale.ROOT) }.distinct().ifEmpty { e.colores },
         estampado = if (s.estampado in Catalogos.ESTAMPADOS) s.estampado else e.estampado,
         formalidad = s.formalidad.coerceIn(1, 5),
@@ -171,6 +172,29 @@ class PrendaViewModel(
 
     fun nombre(v: String) = cambiar { it.copy(nombre = v.take(120)) }
     fun categoria(id: Int) = cambiar { it.copy(categoriaId = id) }
+    fun crearCategoria(nombre: String, grupo: String) {
+        if (_estado.value.creandoCategoria) return
+        _estado.update { it.copy(creandoCategoria = true, aviso = null) }
+        viewModelScope.launch {
+            try {
+                val categoria = repo.crearCategoria(nombre, grupo)
+                _estado.update { e ->
+                    e.copy(
+                        categorias = e.categorias.filterNot { it.id == categoria.id } + categoria,
+                        categoriaId = categoria.id,
+                        creandoCategoria = false,
+                    )
+                }
+            } catch (c: CancellationException) {
+                _estado.update { it.copy(creandoCategoria = false) }
+                throw c
+            } catch (e: Exception) {
+                _estado.update {
+                    it.copy(creandoCategoria = false, aviso = "No se pudo crear la categoría: ${traducir(e)}")
+                }
+            }
+        }
+    }
     fun alternarColor(c: String) = cambiar { it.copy(colores = ReglasArmario.alternarColor(it.colores, c)) }
     fun otroColor(v: String) = cambiar { it.copy(otroColor = v) }
     fun agregarOtroColor() = cambiar { it.copy(colores = ReglasArmario.agregarOtroColor(it.colores, it.otroColor), otroColor = "") }

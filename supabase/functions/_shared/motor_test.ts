@@ -58,3 +58,26 @@ Deno.test('permite una capa exterior cálida con frío o impermeable con lluvia'
     'permite impermeable con lluvia probable',
   )
 })
+
+Deno.test('reparte las propuestas entre más prendas del armario', () => {
+  const tops = Array.from({ length: 4 }, (_, i) => prenda(`Top ${i}`, 'superior', 2))
+  const bottoms = Array.from({ length: 4 }, (_, i) => prenda(`Pantalón ${i}`, 'inferior', 2))
+  const candidatos = generarCombinaciones([...tops, ...bottoms], { cantidad: 8 })
+  const repetidas = new Map<string, number>()
+  for (const c of candidatos) for (const p of c.prendas) {
+    repetidas.set(p.id, (repetidas.get(p.id) ?? 0) + 1)
+  }
+  assert(candidatos.length === 8, 'conserva el número de propuestas disponibles')
+  assert(tops.every((p) => repetidas.has(p.id)), 'incluye los cuatro tops')
+  assert(tops.every((p) => (repetidas.get(p.id) ?? 0) <= 3), 'no muestra siempre el mismo top')
+})
+
+Deno.test('da preferencia a prendas que no se usaron recientemente', () => {
+  const usada = prenda('Top usado ayer', 'superior', 2, { ultimo_uso: '2026-12-09' })
+  const descansada = prenda('Top descansado', 'superior', 2)
+  const pantalon = prenda('Pantalón', 'inferior', 2)
+  const candidato = generarCombinaciones([usada, descansada, pantalon], {
+    fecha: '2026-12-10', cantidad: 1,
+  })[0]
+  assert(candidato.prendas.some((p) => p.id === descansada.id), 'elige la prenda menos reciente')
+})

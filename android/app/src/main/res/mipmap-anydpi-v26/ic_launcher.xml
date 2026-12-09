@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ícono de la marca (el mismo de la app Expo: degradado y "A" blanca). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_marca_fondo" />
-    <foreground android:drawable="@drawable/ic_marca_frente" />
-    <monochrome android:drawable="@drawable/ic_marca_mono" />
+    <background android:drawable="@color/oliva_marca" />
+    <foreground android:drawable="@drawable/ic_marca_percha" />
+    <monochrome android:drawable="@drawable/ic_marca_percha" />
 </adaptive-icon>

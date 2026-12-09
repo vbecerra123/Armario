@@ -7,6 +7,8 @@ import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,32 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
     suspend fun categorias(): List<Categoria> = categorias ?: supabase.from("categorias")
         .select(Columns.list("id", "nombre", "grupo")) { order("orden", Order.ASCENDING) }
         .decodeList<Categoria>().also { categorias = it }
+
+    suspend fun crearCategoria(nombre: String, grupo: String): Categoria {
+        val limpio = nombre.trim().replace(Regex("\\s+"), " ")
+        if (limpio.isBlank()) throw ErrorArmario("Escribe un nombre para la categoría.")
+        if (limpio.length > 40) throw ErrorArmario("El nombre no puede superar 40 caracteres.")
+        if (Catalogos.GRUPOS.drop(1).none { it.first == grupo }) {
+            throw ErrorArmario("Elige un grupo válido para la categoría.")
+        }
+        val usuarioId = supabase.auth.currentUserOrNull()?.id
+            ?: throw ErrorArmario("Tu sesión venció. Vuelve a entrar.")
+        val actuales = categorias()
+        if (actuales.any { claveCategoria(it.nombre) == claveCategoria(limpio) }) {
+            throw ErrorArmario("Ya existe una categoría con ese nombre.")
+        }
+
+        val categoria = supabase.from("categorias").insert(buildJsonObject {
+            put("nombre", limpio)
+            put("grupo", grupo)
+            put("orden", 1000)
+            put("usuario_id", usuarioId)
+        }) {
+            select(Columns.list("id", "nombre", "grupo"))
+        }.decodeSingle<Categoria>()
+        categorias = actuales + categoria
+        return categoria
+    }
 
     suspend fun ocasiones(): List<Ocasion> = ocasiones ?: supabase.from("ocasiones")
         .select(Columns.list("id", "nombre")) { order("orden", Order.ASCENDING) }
@@ -145,6 +173,8 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
     /** Al cerrar sesión: que la próxima cuenta no vea nada de esta. */
     fun limpiar() {
         _armario.value = Armario()
+        categorias = null
+        ocasiones = null
     }
 
     @Serializable private data class Perfil(val apodo: String? = null)
@@ -153,6 +183,12 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
         @kotlinx.serialization.SerialName("prenda_id") val prendaId: String,
         @kotlinx.serialization.SerialName("ocasion_id") val ocasionId: Int,
     )
+
+    private fun claveCategoria(valor: String): String =
+        Normalizer.normalize(valor.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace("\\p{M}+".toRegex(), "")
+            .replace("\\s+".toRegex(), " ")
+            .trim()
 }
 
 /** Lógica pura del armario (probada con pruebas unitarias). */
