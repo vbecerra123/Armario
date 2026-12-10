@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vbecerra.armarioia.ArmarioApp
 import com.vbecerra.armarioia.datos.PlaneadaCal
+import com.vbecerra.armarioia.datos.Preferencias
 import com.vbecerra.armarioia.datos.Clima
 import com.vbecerra.armarioia.datos.ReglasCalendario
 import com.vbecerra.armarioia.datos.RepositorioCalendario
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -57,7 +59,11 @@ data class EstadoCalendario(
     }
 }
 
-class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?) : ViewModel() {
+class CalendarioViewModel(
+    private val repo: RepositorioCalendario,
+    private val preferencias: Preferencias,
+    dia: String?,
+) : ViewModel() {
 
     private val hoy = LocalDate.now(ZoneId.of("America/Bogota")).toString()
     private val elegidoInicial = dia?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: hoy
@@ -147,12 +153,31 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
         }
     }
 
+    /**
+     * Al volver a Calendario: reconecta Google en silencio solo si esta misma cuenta lo conectó antes en este
+     * teléfono. Así, si otra persona entra con su cuenta en el mismo teléfono, no ve los eventos de la anterior.
+     */
+    fun alVolver(reconectar: () -> Unit) {
+        viewModelScope.launch {
+            val usuario = repo.usuarioId()
+            if (usuario != null && preferencias.googleCalendarUsuario.first() == usuario) {
+                reconectar()
+            } else {
+                if (tokenGoogle != null) desconectarGoogle()
+                _estado.update { it.copy(verificandoGoogle = false) }
+            }
+        }
+    }
+
     fun conectarGoogle(token: String) {
         if (token.isBlank()) return mostrarErrorGoogle("Google no entregó un token de acceso.")
         autorizacionGoogleEnCurso = false
+        val mismoToken = token == tokenGoogle
         tokenGoogle = token
         _estado.update { it.copy(googleConectado = true, verificandoGoogle = false, errorGoogle = null) }
-        cargar()
+        viewModelScope.launch { repo.usuarioId()?.let { preferencias.cambiarGoogleCalendarUsuario(it) } }
+        // Al volver a la pantalla Google suele devolver el mismo token: no hace falta recargar el mes.
+        if (!mismoToken) cargar()
     }
 
     fun iniciarAutorizacionGoogle(): Boolean {
@@ -234,7 +259,10 @@ class CalendarioViewModel(private val repo: RepositorioCalendario, dia: String?)
 
     companion object {
         fun fabrica(dia: String?) = viewModelFactory {
-            initializer { CalendarioViewModel((this[APPLICATION_KEY] as ArmarioApp).contenedor.calendario, dia) }
+            initializer {
+                val c = (this[APPLICATION_KEY] as ArmarioApp).contenedor
+                CalendarioViewModel(c.calendario, c.preferencias, dia)
+            }
         }
     }
 }

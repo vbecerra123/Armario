@@ -1,6 +1,7 @@
 package com.vbecerra.armarioia.datos
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
@@ -65,6 +66,9 @@ class RepositorioCalendario(
     }
 
     suspend fun firmar(rutas: List<String>) = armario.firmar(rutas)
+
+    /** Cuenta con sesión (para atar la conexión con Google Calendar a esa cuenta). */
+    fun usuarioId(): String? = supabase.auth.currentUserOrNull()?.id
 
     suspend fun eventosGoogle(token: String, desde: String, hasta: String): List<EventoGoogle> =
         googleCalendar.eventos(token, desde, hasta)

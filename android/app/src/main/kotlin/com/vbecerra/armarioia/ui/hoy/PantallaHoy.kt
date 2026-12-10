@@ -252,7 +252,7 @@ private fun FranjaClima(f: Franja, modifier: Modifier) {
 private fun TarjetaPlaneadas(estado: EstadoHoy, acciones: AccionesHoy) {
     Tarjeta {
         Text(
-            if (estado.planeadas.size == 1)             "Tu pinta lista para hoy" else "Tus pintas listas para hoy",
+            if (estado.planeadas.size == 1) "Tu pinta lista para hoy" else "Tus pintas listas para hoy",
             style = MaterialTheme.typography.titleLarge,
         )
         estado.planeadas.forEach { p -> PintaDelDia(p, estado, acciones) }

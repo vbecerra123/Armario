@@ -106,7 +106,9 @@ fun PantallaCalendario(
                     CommonStatusCodes.CANCELED, 12501 -> "Autorización cancelada. Si no la cancelaste, revisa el OAuth Android (paquete y SHA-1)."
                     CommonStatusCodes.DEVELOPER_ERROR -> "Google rechazó la configuración OAuth (DEVELOPER_ERROR). Verifica el paquete y el SHA-1 de esta compilación en Google Cloud."
                     else -> if ("UNREGISTERED_ON_API_CONSOLE" in mensajeGoogle) {
-                        "Google Calendar API no está habilitada en el proyecto de Google Cloud de esta app. Habilítala en APIs y servicios y vuelve a intentar."
+                        // Google no encuentra un cliente OAuth de Android con el paquete y la firma (SHA-1) de esta APK.
+                        "Google no reconoce esta instalación de la app. Falta registrar en Google Cloud un cliente OAuth " +
+                            "de Android con el paquete com.vbecerra.armarioia y el SHA-1 de la firma de esta APK."
                     } else {
                         "Google rechazó la autorización (código ${err.statusCode}): ${mensajeGoogle.ifBlank { "sin más detalles" }}."
                     }
@@ -144,14 +146,16 @@ fun PantallaCalendario(
                 }
             }
             .addOnFailureListener { err ->
-                vm.mostrarErrorGoogle(err.message ?: "No se pudo autorizar Google Calendar.")
+                // La comprobación al volver a la pantalla no debe llenar la tarjeta de errores que la persona no pidió.
+                if (silenciosa) vm.desconectarGoogle()
+                else vm.mostrarErrorGoogle(mensajeErrorGoogle(err))
             }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, googleClient) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) autorizarGoogle(silenciosa = true)
+            if (event == Lifecycle.Event.ON_RESUME) vm.alVolver { autorizarGoogle(silenciosa = true) }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -199,6 +203,18 @@ fun PantallaCalendario(
             confirmButton = { TextButton(vm::quitar) { Text("Quitar", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ vm.pedirQuitar(null) }) { Text("Cancelar") } },
         )
+    }
+}
+
+/** Mensaje en español para un fallo de la API de autorización de Google. */
+private fun mensajeErrorGoogle(err: Exception): String {
+    val texto = (err as? ApiException)?.status?.statusMessage ?: err.message.orEmpty()
+    return when {
+        "UNREGISTERED_ON_API_CONSOLE" in texto ->
+            "Google no reconoce esta instalación de la app. Falta registrar en Google Cloud un cliente OAuth " +
+                "de Android con el paquete com.vbecerra.armarioia y el SHA-1 de la firma de esta APK."
+        (err as? ApiException)?.statusCode == CommonStatusCodes.NETWORK_ERROR -> "Sin conexión. Revisa tu internet e intenta de nuevo."
+        else -> "No se pudo autorizar Google Calendar. ${texto.ifBlank { "Intenta de nuevo." }}"
     }
 }
 

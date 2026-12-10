@@ -42,6 +42,17 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
     val paleta: Flow<String> = contexto.almacen.data.map { it[paletaClave] ?: "lino" }
     suspend fun cambiarPaleta(paleta: String) { contexto.almacen.edit { it[paletaClave] = paleta } }
 
+    private val googleUsuarioClave = stringPreferencesKey("google_calendar_usuario")
+
+    /**
+     * Cuenta de Armario que conectó Google Calendar en este teléfono. La reconexión automática solo se hace
+     * para esa cuenta: si otra persona entra en el mismo teléfono, no ve los eventos de la anterior.
+     */
+    val googleCalendarUsuario: Flow<String?> = contexto.almacen.data.map { it[googleUsuarioClave] }
+    suspend fun cambiarGoogleCalendarUsuario(usuarioId: String?) {
+        contexto.almacen.edit { if (usuarioId == null) it.remove(googleUsuarioClave) else it[googleUsuarioClave] = usuarioId }
+    }
+
     /** Quitar el fondo localmente al elegir una foto: activado por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }
 

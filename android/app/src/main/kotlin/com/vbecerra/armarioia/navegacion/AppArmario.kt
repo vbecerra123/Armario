@@ -18,6 +18,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -174,7 +176,13 @@ fun MarcoApp(
                         selected = seccion == seccionActual,
                         onClick = { onSeccion(seccion) },
                         icon = { Icon(painterResource(seccion.icono), contentDescription = null) },
-                        label = { Text(seccion.nombre, maxLines = 1) },
+                        // Con letra grande o pantallas angostas, "Calendario" se encoge en vez de cortarse.
+                        label = {
+                            Text(
+                                seccion.nombre, maxLines = 1, softWrap = false,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
+                            )
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             indicatorColor = MaterialTheme.colorScheme.primary,

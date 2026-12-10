@@ -187,6 +187,8 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
                     onClick = {
                         revocandoGoogle = true
                         avisoGoogle = null
+                        // Aunque Google tarde o falle, la app deja de reconectarse sola.
+                        vm.olvidarGoogleCalendar()
                         val solicitud = RevokeAccessRequest.builder().setScopes(googleScopes).build()
                         googleClient.revokeAccess(solicitud)
                             .addOnSuccessListener {

@@ -8,8 +8,10 @@ import io.github.jan.supabase.postgrest.query.Count
 import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import java.net.URLEncoder
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -18,7 +20,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -42,7 +44,14 @@ data class ResumenDatos(val prendas: Long, val usos: Long, val favoritas: Long)
 /** Ajustes (docs/ajustes.js) e Historial. */
 class RepositorioAjustes(private val supabase: SupabaseClient, private val funciones: ClienteIA, private val armario: RepositorioArmario) {
 
-    private val http by lazy { HttpClient(OkHttp) }
+    private val http by lazy {
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 20_000
+                connectTimeoutMillis = 10_000
+            }
+        }
+    }
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun yo() = supabase.auth.currentUserOrNull() ?: throw ErrorArmario("Tu sesión venció. Vuelve a entrar.")
@@ -58,11 +67,15 @@ class RepositorioAjustes(private val supabase: SupabaseClient, private val funci
     /** Geocodificación de Open-Meteo (gratis, sin llave), como geocodificar() de clima.ts. */
     suspend fun geocodificar(ciudad: String): Triple<String, Double, Double>? {
         val url = "https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(ciudad, "UTF-8")}&count=1&language=es&format=json"
-        val texto = try { http.get(url).bodyAsText() } catch (e: Exception) { throw ErrorArmario(SIN_CONEXION) }
-        val g = json.parseToJsonElement(texto).jsonObject["results"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+        val respuesta = try { http.get(url) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { throw ErrorArmario(SIN_CONEXION) }
+        if (!respuesta.status.isSuccess()) throw ErrorArmario("El servicio de ciudades no respondió. Intenta de nuevo en un momento.")
+        val g = runCatching { json.parseToJsonElement(respuesta.bodyAsText()).jsonObject["results"]?.jsonArray?.firstOrNull()?.jsonObject }
+            .getOrNull() ?: return null
         val nombre = g["name"]?.jsonPrimitive?.content ?: return null
+        val lat = g["latitude"]?.jsonPrimitive?.doubleOrNull ?: return null
+        val lon = g["longitude"]?.jsonPrimitive?.doubleOrNull ?: return null
         val pais = g["country"]?.jsonPrimitive?.content
-        return Triple(if (pais != null) "$nombre, $pais" else nombre, g["latitude"]!!.jsonPrimitive.double, g["longitude"]!!.jsonPrimitive.double)
+        return Triple(if (pais != null) "$nombre, $pais" else nombre, lat, lon)
     }
 
     /** Guarda apodo, estilo y, si cambió, la ciudad con su latitud y longitud. */

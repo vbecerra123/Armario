@@ -94,6 +94,9 @@ class AjustesViewModel(
     fun paleta(p: String) = viewModelScope.launch { preferencias.cambiarPaleta(p) }
     fun detalle(d: String) = viewModelScope.launch { preferencias.cambiarDetalle(d) }
 
+    /** "Desconectar Google Calendar": la app deja de reconectarse sola al abrir Calendario. */
+    fun olvidarGoogleCalendar() = viewModelScope.launch { preferencias.cambiarGoogleCalendarUsuario(null) }
+
     private fun guardar(tarjeta: String, exito: String, trabajo: suspend () -> Unit) {
         if (_estado.value.ocupado != null) return
         _estado.update { it.copy(ocupado = tarjeta, avisos = it.avisos - tarjeta) }
