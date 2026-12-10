@@ -1,16 +1,8 @@
-import { supabase, $, mensaje, traducir, montarNav, COLORES, URL_MCP, leerPrefs, guardarPrefs, aviso } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav, COLORES, URL_MCP, leerPrefs, guardarPrefs, aviso, PALETAS } from './app.js'
 import { geocodificar } from './lib/clima.js'
 import { olvidarGoogleEnEsteNavegador } from './lib/calendario.js'
 
 montarNav('ajustes')
-
-const ACENTOS = {
-  aurora: 'linear-gradient(135deg,#7c3aed,#ec4899,#f97316)',
-  coral: 'linear-gradient(135deg,#f43f5e,#fb7185,#f59e0b)',
-  oceano: 'linear-gradient(135deg,#2563eb,#06b6d4,#22d3ee)',
-  menta: 'linear-gradient(135deg,#059669,#10b981,#a3e635)',
-  noche: 'linear-gradient(135deg,#4f46e5,#8b5cf6,#d946ef)',
-}
 
 let usuario, perfil
 const favoritos = new Set(), evitar = new Set()
@@ -122,13 +114,16 @@ function segmentado(sel, clave) {
 function prepararApariencia() {
   segmentado('#seg-tema', 'tema')
   segmentado('#seg-detalle', 'detalle')
-  const caja = $('#acentos')
-  for (const [nombre, fondo] of Object.entries(ACENTOS)) {
+  // "Colores de la app": las mismas paletas que la app (Lino, Rosa cálido, Cielo, Lavanda)
+  const caja = $('#paletas')
+  for (const paleta of PALETAS) {
     const b = document.createElement('button')
-    b.type = 'button'; b.style.background = fondo; b.title = nombre; b.setAttribute('aria-label', `Color ${nombre}`)
-    b.setAttribute('aria-pressed', String(leerPrefs().acento === nombre))
+    b.type = 'button'; b.className = 'chip'
+    const muestra = document.createElement('i'); muestra.className = 'muestra'; muestra.style.background = paleta.muestra
+    b.append(muestra, paleta.nombre)
+    b.setAttribute('aria-pressed', String(leerPrefs().paleta === paleta.id))
     b.addEventListener('click', () => {
-      guardarPrefs({ acento: nombre })
+      guardarPrefs({ paleta: paleta.id })
       caja.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
     })
     caja.append(b)

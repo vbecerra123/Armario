@@ -8,9 +8,21 @@ export const $ = (sel, raiz = document) => raiz.querySelector(sel)
 
 // ------------------------------------------------------------------ preferencias de la web (en este navegador)
 const PREFS = 'armario.prefs'
-export const PREFS_INICIALES = { tema: 'sistema', acento: 'aurora', detalle: 'breve' }
+export const PREFS_INICIALES = { tema: 'sistema', paleta: 'lino', detalle: 'breve' }
+/** Paletas de la app (PALETAS_FONDO en ui/theme/Color.kt): id, nombre y muestra; y el fondo claro/oscuro para la barra del navegador. */
+export const PALETAS = [
+  { id: 'lino', nombre: 'Lino', muestra: '#5C6B4F', claro: '#F6F4ED', oscuro: '#191B17' },
+  { id: 'rosa', nombre: 'Rosa cálido', muestra: '#95586A', claro: '#FFF7F7', oscuro: '#21191D' },
+  { id: 'cielo', nombre: 'Cielo', muestra: '#426C86', claro: '#F1F7FB', oscuro: '#151E24' },
+  { id: 'lavanda', nombre: 'Lavanda', muestra: '#6B5D8C', claro: '#F7F4FC', oscuro: '#1D1A24' },
+]
 export function leerPrefs() {
-  try { return { ...PREFS_INICIALES, ...JSON.parse(localStorage.getItem(PREFS) || '{}') } } catch { return { ...PREFS_INICIALES } }
+  let p
+  try { p = { ...PREFS_INICIALES, ...JSON.parse(localStorage.getItem(PREFS) || '{}') } } catch { p = { ...PREFS_INICIALES } }
+  // Los acentos del diseño anterior (aurora, coral…) ya no existen: se usa la paleta Lino.
+  if (!PALETAS.some((x) => x.id === p.paleta)) p.paleta = 'lino'
+  delete p.acento
+  return p
 }
 export function guardarPrefs(cambios) {
   const p = { ...leerPrefs(), ...cambios }
@@ -20,11 +32,13 @@ export function guardarPrefs(cambios) {
 }
 export function aplicarPrefs(p = leerPrefs()) {
   document.documentElement.dataset.tema = p.tema
-  document.documentElement.dataset.acento = p.acento
-  // La barra del navegador del celular sigue el tema elegido (no solo el del sistema)
-  if (p.tema !== 'sistema') {
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', p.tema === 'oscuro' ? '#0d0a1a' : '#f6f4ff'))
-  }
+  document.documentElement.dataset.paleta = p.paleta
+  // La barra del navegador del celular sigue el tema y la paleta elegidos (no solo los del sistema)
+  const paleta = PALETAS.find((x) => x.id === p.paleta) ?? PALETAS[0]
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const oscuro = p.tema === 'oscuro' || (p.tema === 'sistema' && /dark/.test(m.media))
+    m.setAttribute('content', oscuro ? paleta.oscuro : paleta.claro)
+  })
 }
 aplicarPrefs()
 
@@ -46,7 +60,11 @@ const ICONOS = {
   asistente: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 }
-const SECCIONES = [['hoy', 'Hoy', './hoy.html'], ['calendario', 'Calendario', './calendario.html'], ['armar', 'Armar', './armar.html'], ['armario', 'Armario', './armario.html'], ['asistente', 'Asistente', './asistente.html'], ['ajustes', 'Ajustes', './ajustes.html']]
+// Las mismas 5 pestañas de la app; el Asistente se abre con el botón de arriba (como en la app).
+const SECCIONES = [['hoy', 'Hoy', './hoy.html'], ['calendario', 'Calendario', './calendario.html'], ['armar', 'Armar', './armar.html'], ['armario', 'Armario', './armario.html'], ['ajustes', 'Ajustes', './ajustes.html']]
+
+/** Percha minimalista de la marca (ic_marca_percha en la app). */
+export const PERCHA = '<svg viewBox="14 14 80 66" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M54,39 C54,32 62,31 62,24 C62,18 54,18 54,24 M54,39 L22,61 C17,65 20,74 26,74 H82 C88,74 91,65 86,61 Z"/></svg>'
 
 export const icono = (nombre) =>
   `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`
@@ -59,10 +77,13 @@ export function montarNav(actual) {
   cab.className = 'app-cabecera'
   cab.innerHTML = `
     <a class="saltar" href="#${principal?.id ?? 'principal'}">Saltar al contenido</a>
-    <a class="logo" href="./hoy.html"><span class="logo-marca">A</span><span>Armario <b>IA</b></span></a>
-    <nav class="nav-app" aria-label="Secciones">
-      ${SECCIONES.map(([id, nombre, url]) => `<a href="${url}" ${id === actual ? 'aria-current="page"' : ''}>${icono(id)}<span>${nombre}</span></a>`).join('')}
-    </nav>`
+    <a class="logo" href="./hoy.html"><span class="logo-marca">${PERCHA}</span><span>Armario <b>IA</b></span></a>
+    <div class="derecha">
+      <nav class="nav-app" aria-label="Secciones">
+        ${SECCIONES.map(([id, nombre, url]) => `<a href="${url}" ${id === actual ? 'aria-current="page"' : ''}>${icono(id)}<span>${nombre}</span></a>`).join('')}
+      </nav>
+      <a class="boton-asistente" href="./asistente.html" aria-label="Asistente" title="Asistente" ${actual === 'asistente' ? 'aria-current="page"' : ''}>${icono('asistente')}</a>
+    </div>`
   document.body.prepend(cab)
 }
 
@@ -90,6 +111,7 @@ export function mensaje(el, texto, tipo = 'error') {
  */
 export function montarLogin(contenedor, alEntrar) {
   contenedor.innerHTML = `
+    <p class="saludo-sub" id="saludo-login">Qué bueno tenerte aquí.</p>
     <div class="tabs" role="tablist">
       <button type="button" class="tab activo" data-modo="entrar">Entrar</button>
       <button type="button" class="tab" data-modo="registro">Crear cuenta</button>
@@ -121,6 +143,7 @@ export function montarLogin(contenedor, alEntrar) {
     form.password.required = m !== 'recuperar'
     form.password.autocomplete = m === 'registro' ? 'new-password' : 'current-password'
     boton.textContent = { entrar: 'Entrar', registro: 'Crear cuenta', recuperar: 'Enviar enlace' }[m]
+    $('#saludo-login', contenedor).textContent = m === 'registro' ? 'Un espacio para tu estilo.' : 'Qué bueno tenerte aquí.'
     mensaje(msg, '')
   }
   contenedor.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => ponerModo(t.dataset.modo)))
