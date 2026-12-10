@@ -175,6 +175,13 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
                 )
             }
         }
+        // Avisos y widget
+        item {
+            TarjetaAvisos(
+                manana = e.avisoManana, hora = e.horaAviso, noche = e.avisoNoche,
+                onManana = { vm.avisoManana(it) }, onHora = { h, m -> vm.horaAviso(h, m) }, onNoche = { vm.avisoNoche(it) },
+            )
+        }
         // Google Calendar
         item {
             Tarjeta {

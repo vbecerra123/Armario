@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Armario IA</string>
+    <string name="widget_hoy_nombre">Hoy</string>
+    <string name="widget_hoy_descripcion">El clima de hoy y la pinta que dejaste lista.</string>
 </resources>

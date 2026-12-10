@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget "Hoy". Medidas del layout canónico "Text with image" (skill glance-canonical-layouts).
+     updatePeriodMillis = 0: lo refresca WorkManager (cada 3 horas y cuando cambia la pinta de hoy). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_hoy_descripcion"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:maxResizeHeight="@dimen/widget_hoy_max_resize_height"
+    android:maxResizeWidth="@dimen/widget_hoy_max_resize_width"
+    android:minHeight="@dimen/widget_hoy_min_height"
+    android:minResizeHeight="@dimen/widget_hoy_min_resize_height"
+    android:minResizeWidth="@dimen/widget_hoy_min_resize_width"
+    android:minWidth="@dimen/widget_hoy_min_width"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="@integer/widget_hoy_target_cell_height"
+    android:targetCellWidth="@integer/widget_hoy_target_cell_width"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

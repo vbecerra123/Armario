@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Aviso de la mañana y recordatorio de la noche (se pide solo al activarlos en Ajustes). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".ArmarioApp"
@@ -31,6 +33,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Widget "Hoy" para la pantalla de inicio (Glance). -->
+        <receiver
+            android:name=".ui.widget.ReceptorWidgetHoy"
+            android:exported="true"
+            android:label="@string/widget_hoy_nombre">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_hoy_info" />
+        </receiver>
 
         <!-- La cámara guarda la foto en la caché de la app a través de este proveedor. -->
         <provider

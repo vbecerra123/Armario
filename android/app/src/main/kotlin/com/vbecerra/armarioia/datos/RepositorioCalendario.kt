@@ -46,6 +46,8 @@ class RepositorioCalendario(
     private val armario: RepositorioArmario,
     private val funciones: ClienteIA,
     private val googleCalendar: ServicioGoogleCalendar,
+    /** Avisa que cambió "lo de hoy" (pinta puesta o quitada), para refrescar el widget. */
+    private val alCambiarHoy: () -> Unit = {},
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -87,11 +89,13 @@ class RepositorioCalendario(
 
     suspend fun ponerHoy(outfitId: String, hoy: String) {
         supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy) })
+        alCambiarHoy()
     }
 
     /** "Quitar del día": la pinta sigue en Mis pintas. */
     suspend fun quitar(planeadaId: String) {
         supabase.from("pintas_planeadas").delete { filter { eq("id", planeadaId) } }
+        alCambiarHoy()
     }
 }
 

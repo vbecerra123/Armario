@@ -80,6 +80,8 @@ class RepositorioPintas(
     private val supabase: SupabaseClient,
     private val funciones: ClienteIA,
     private val armario: RepositorioArmario,
+    /** Avisa que cambió "lo de hoy" (pinta puesta, planeada o borrada), para refrescar el widget. */
+    private val alCambiarHoy: () -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private fun hoy() = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")).toString()
@@ -147,6 +149,7 @@ class RepositorioPintas(
 
     suspend fun ponerHoy(outfitId: String) {
         supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy()) })
+        alCambiarHoy()
     }
 
     suspend fun favorita(outfitId: String, valor: Boolean) {
@@ -164,6 +167,7 @@ class RepositorioPintas(
             put("usuario_id", usuarioId); put("fecha", fecha); put("outfit_id", outfitId)
             put("momento", momento?.take(140)?.ifBlank { null }); put("evento_id", eventoId)
         }) { onConflict = "usuario_id,fecha,outfit_id" }
+        if (fecha == hoy()) alCambiarHoy()
     }
 
     // ------------------------------------------------------------------ Mis pintas
@@ -182,6 +186,7 @@ class RepositorioPintas(
     suspend fun eliminar(p: Pinta) {
         supabase.from("outfits").delete { filter { eq("id", p.id) } }
         p.vistaPath?.let { runCatching { supabase.storage.from(BUCKET).delete(it) } }
+        alCambiarHoy()
     }
 }
 

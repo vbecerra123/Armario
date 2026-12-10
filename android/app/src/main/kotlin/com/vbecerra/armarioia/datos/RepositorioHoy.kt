@@ -113,6 +113,8 @@ class RepositorioHoy(
     private val supabase: SupabaseClient,
     private val funciones: ClienteIA,
     private val armario: RepositorioArmario,
+    /** Avisa que cambió "lo de hoy" (pinta puesta o planeada), para refrescar el widget. */
+    private val alCambiarHoy: () -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -201,7 +203,15 @@ class RepositorioHoy(
             put("fecha", hoy())
             put("dia_id", diaId)
         })
+        alCambiarHoy()
     }
+
+    /** ¿Hay alguna pinta planeada para [fecha]? (aviso de la noche). */
+    suspend fun hayPlaneadaPara(fecha: String): Boolean =
+        supabase.from("pintas_planeadas").select(Columns.list("id")) {
+            filter { eq("fecha", fecha) }
+            limit(1)
+        }.decodeList<SoloId>().isNotEmpty()
 
     /** Crea el outfit con sus prendas, como crearOutfit() de docs/hoy.js. */
     private suspend fun crearOutfit(c: Candidato, plan: String?): String {
@@ -248,5 +258,6 @@ class RepositorioHoy(
     }
 
     @Serializable private data class Apodo(val apodo: String? = null)
+    @Serializable private data class SoloId(val id: String)
     @Serializable private data class UsoOutfit(@SerialName("outfit_id") val outfitId: String)
 }

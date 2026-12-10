@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.dp
 private val EsquemaClaro = esquema("lino", oscuro = false)
 private val EsquemaOscuro = esquema("lino", oscuro = true)
 
-private fun esquema(paleta: String, oscuro: Boolean): ColorScheme {
+/** Colores de la app para una paleta (Ajustes › Apariencia). También los usa el widget de Hoy. */
+internal fun esquema(paleta: String, oscuro: Boolean): ColorScheme {
     val colores = when (paleta) {
         "rosa" -> if (oscuro) {
             darkColorScheme(

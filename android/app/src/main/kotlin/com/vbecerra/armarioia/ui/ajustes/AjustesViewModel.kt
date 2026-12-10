@@ -34,6 +34,9 @@ data class EstadoAjustes(
     val tema: String = "sistema",
     val paleta: String = "lino",
     val detalle: String = "breve",
+    val avisoManana: Boolean = false,
+    val horaAviso: String = "06:30",
+    val avisoNoche: Boolean = false,
     val estadoAsistente: String = "Comprobando…",
     val resumen: ResumenDatos? = null,
     val clave: String = "",
@@ -59,6 +62,9 @@ class AjustesViewModel(
         viewModelScope.launch { preferencias.tema.collect { t -> _estado.update { it.copy(tema = t) } } }
         viewModelScope.launch { preferencias.paleta.collect { p -> _estado.update { it.copy(paleta = p) } } }
         viewModelScope.launch { preferencias.detalle.collect { d -> _estado.update { it.copy(detalle = d) } } }
+        viewModelScope.launch { preferencias.avisoManana.collect { v -> _estado.update { it.copy(avisoManana = v) } } }
+        viewModelScope.launch { preferencias.horaAviso.collect { v -> _estado.update { it.copy(horaAviso = v) } } }
+        viewModelScope.launch { preferencias.avisoNoche.collect { v -> _estado.update { it.copy(avisoNoche = v) } } }
         viewModelScope.launch {
             try {
                 val p = repo.perfil()
@@ -93,6 +99,13 @@ class AjustesViewModel(
     fun tema(t: String) = viewModelScope.launch { preferencias.cambiarTema(t) }
     fun paleta(p: String) = viewModelScope.launch { preferencias.cambiarPaleta(p) }
     fun detalle(d: String) = viewModelScope.launch { preferencias.cambiarDetalle(d) }
+
+    // Avisos: al guardarse, ArmarioApp los vuelve a programar en WorkManager.
+    fun avisoManana(v: Boolean) = viewModelScope.launch { preferencias.cambiarAvisoManana(v) }
+    fun horaAviso(hora: Int, minuto: Int) = viewModelScope.launch {
+        preferencias.cambiarHoraAviso("%02d:%02d".format(java.util.Locale.ROOT, hora, minuto))
+    }
+    fun avisoNoche(v: Boolean) = viewModelScope.launch { preferencias.cambiarAvisoNoche(v) }
 
     /** "Desconectar Google Calendar": la app deja de reconectarse sola al abrir Calendario. */
     fun olvidarGoogleCalendar() = viewModelScope.launch { preferencias.cambiarGoogleCalendarUsuario(null) }

@@ -1,6 +1,7 @@
 package com.vbecerra.armarioia.datos
 
 import com.vbecerra.armarioia.BuildConfig
+import com.vbecerra.armarioia.avisos.Avisos
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
@@ -26,19 +27,24 @@ class Contenedor(contexto: android.content.Context) {
         install(Storage)
     }
 
+    private val app = contexto.applicationContext
+
+    /** Cambió "lo de hoy" (pinta puesta, planeada o quitada): el widget se refresca. */
+    private val alCambiarHoy: () -> Unit = { Avisos.actualizarWidget(app) }
+
     val armario = RepositorioArmario(supabase)
 
     private val clienteFunciones = ClienteIA(supabase)
     val ia: ServicioIA = clienteFunciones
 
-    val hoy = RepositorioHoy(supabase, clienteFunciones, armario)
+    val hoy = RepositorioHoy(supabase, clienteFunciones, armario, alCambiarHoy)
 
-    val pintas = RepositorioPintas(supabase, clienteFunciones, armario)
+    val pintas = RepositorioPintas(supabase, clienteFunciones, armario, alCambiarHoy)
 
     val vista = RepositorioVista(supabase, clienteFunciones)
 
     private val googleCalendar = ServicioGoogleCalendar()
-    val calendario = RepositorioCalendario(supabase, armario, clienteFunciones, googleCalendar)
+    val calendario = RepositorioCalendario(supabase, armario, clienteFunciones, googleCalendar, alCambiarHoy)
 
     val asistente = RepositorioAsistente(supabase, clienteFunciones, armario)
 
@@ -47,4 +53,7 @@ class Contenedor(contexto: android.content.Context) {
     val preferencias = Preferencias(contexto.applicationContext)
 
     val sesion: Sesion = SesionSupabase(supabase, alSalir = { armario.limpiar(); asistente.limpiar() })
+
+    /** Resumen del día para el widget y el aviso de la mañana. */
+    val resumenDia = ServicioResumenDia(app, hoy, sesion, ia)
 }

@@ -142,4 +142,9 @@ dependencies {
 
   // Preferencias del teléfono ("Mejorar foto automáticamente")
   implementation(libs.androidx.datastore.preferences)
+
+  // Widget de Hoy (Glance) y aviso de la mañana (WorkManager)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
+  implementation(libs.androidx.work.runtime.ktx)
 }

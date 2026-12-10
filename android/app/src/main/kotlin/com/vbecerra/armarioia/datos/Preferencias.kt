@@ -53,6 +53,22 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
         contexto.almacen.edit { if (usuarioId == null) it.remove(googleUsuarioClave) else it[googleUsuarioClave] = usuarioId }
     }
 
+    private val avisoMananaClave = booleanPreferencesKey("aviso_manana")
+    private val horaAvisoClave = stringPreferencesKey("hora_aviso")
+    private val avisoNocheClave = booleanPreferencesKey("aviso_noche")
+
+    /** "Aviso de la mañana": apagado por defecto (la persona lo activa en Ajustes › Avisos). */
+    val avisoManana: Flow<Boolean> = contexto.almacen.data.map { it[avisoMananaClave] ?: false }
+    suspend fun cambiarAvisoManana(v: Boolean) { contexto.almacen.edit { it[avisoMananaClave] = v } }
+
+    /** Hora del aviso de la mañana, "HH:mm" (6:30 por defecto). */
+    val horaAviso: Flow<String> = contexto.almacen.data.map { it[horaAvisoClave] ?: "06:30" }
+    suspend fun cambiarHoraAviso(v: String) { contexto.almacen.edit { it[horaAvisoClave] = v } }
+
+    /** "Recordarme planear mañana" (8 p. m., solo si no hay nada planeado): apagado por defecto. */
+    val avisoNoche: Flow<Boolean> = contexto.almacen.data.map { it[avisoNocheClave] ?: false }
+    suspend fun cambiarAvisoNoche(v: Boolean) { contexto.almacen.edit { it[avisoNocheClave] = v } }
+
     /** Quitar el fondo localmente al elegir una foto: activado por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }
 
