@@ -22,6 +22,7 @@ let anio = Number(elegido.slice(0, 4)), mes = Number(elegido.slice(5, 7)) - 1
 let usuario
 let planeadas = [], usadas = [], eventos = [], urls = {}
 let errorGoogle = ''
+let pronosticos = [] // próximos 7 días (sugerir con solo_clima_semana)
 let turno = 0 // descarta respuestas de un mes anterior si se cambia rápido
 
 const { data: { session } } = await supabase.auth.getSession()
@@ -31,8 +32,78 @@ else {
   usarCuentaGoogleDe(usuario)
   $('#mes-antes').addEventListener('click', () => moverMes(-1))
   $('#mes-despues').addEventListener('click', () => moverMes(1))
+  $('#semana-actualizar').addEventListener('click', cargarSemana)
   precargarGoogle().catch(() => {})
   cargar()
+  cargarSemana()
+}
+
+// ------------------------------------------------------------------ próximos 7 días
+async function cargarSemana() {
+  const caja = $('#semana-contenido'), boton = $('#semana-actualizar')
+  boton.disabled = true; boton.textContent = 'Actualizando…'
+  if (!pronosticos.length) caja.innerHTML = '<p class="cargando">Consultando el pronóstico…</p>'
+  try {
+    const { data, error } = await supabase.functions.invoke('sugerir', { body: { solo_clima_semana: true } })
+    if (error) {
+      let detalle = null
+      try { detalle = (await error.context?.json?.())?.error } catch { /* sin cuerpo */ }
+      throw new Error(detalle || 'No pude consultar el pronóstico de la semana.')
+    }
+    if (!Array.isArray(data?.pronosticos)) throw new Error('No recibí el pronóstico de los próximos días.')
+    pronosticos = data.pronosticos
+    pintarSemana()
+  } catch (e) {
+    pronosticos = []
+    caja.innerHTML = '<p class="msg error"></p>'
+    mensaje($('.msg', caja), e.message)
+  } finally {
+    boton.disabled = false; boton.textContent = 'Actualizar'
+    pintarDia()
+  }
+}
+
+function etiquetaDia(f) {
+  if (f === hoy) return 'Hoy'
+  const t = new Date(`${f}T12:00:00Z`).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace('.', '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+function pintarSemana() {
+  const caja = $('#semana-contenido')
+  caja.replaceChildren()
+  if (!pronosticos.length) { caja.innerHTML = '<p class="sub">No hay pronóstico disponible.</p>'; return }
+  caja.append(
+    Object.assign(document.createElement('p'), { className: 'ayuda-suave', textContent: pronosticos[0].ciudad }),
+    Object.assign(document.createElement('p'), { className: 'ayuda-suave', textContent: 'Desliza para ver más días →' }),
+  )
+  const fila = document.createElement('div'); fila.className = 'semana'
+  for (const c of pronosticos) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'dia-pronostico'; b.dataset.fecha = c.fecha
+    b.setAttribute('aria-pressed', String(c.fecha === elegido))
+    b.setAttribute('aria-label', `${etiquetaDia(c.fecha)}, ${Math.round(c.temp_min)} a ${Math.round(c.temp_max)} grados, ${Math.round(c.lluvia_prob)} por ciento de lluvia`)
+    b.innerHTML = '<strong></strong><span class="rango"></span><span class="lluvia"></span>'
+    b.querySelector('strong').textContent = etiquetaDia(c.fecha)
+    b.querySelector('.rango').textContent = `${Math.round(c.temp_min)}°–${Math.round(c.temp_max)}°`
+    b.querySelector('.lluvia').textContent = `${Math.round(c.lluvia_prob)}% lluvia`
+    b.addEventListener('click', () => elegir(c.fecha))
+    fila.append(b)
+  }
+  caja.append(fila, Object.assign(document.createElement('p'), {
+    className: 'ayuda-suave', textContent: 'Pronóstico aproximado; la lluvia indica la probabilidad máxima del día.',
+  }))
+}
+
+/** Elige un día (desde el mes o desde los próximos 7 días). */
+function elegir(f) {
+  elegido = f
+  history.replaceState(null, '', `?dia=${f}`)
+  document.querySelectorAll('.dia-pronostico').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.fecha === f)))
+  const a = Number(f.slice(0, 4)), m = Number(f.slice(5, 7)) - 1
+  if (a !== anio || m !== mes) { anio = a; mes = m; cargar(); return }
+  $('#mes').querySelectorAll('.dia-mes').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.fecha === f)))
+  pintarDia()
 }
 
 function moverMes(n) {
@@ -97,7 +168,7 @@ function pintarGoogle() {
   const p = document.createElement('p')
   const fila = document.createElement('div'); fila.className = 'fila-botones'
   if (!googleConectado()) {
-    p.innerHTML = '<strong>📅 Conecta tu Google Calendar</strong><br>Verás tus reuniones, clases y salidas aquí y podrás armar la pinta para cada una. ' +
+    p.innerHTML = '<strong>Conecta tu Google Calendar</strong><br>Verás tus reuniones, clases y salidas aquí y podrás armar la pinta para cada una. ' +
       'Es solo lectura: la app no cambia tu calendario ni guarda tus eventos.'
     fila.append(boton('Conectar Google Calendar', 'primario', conectar))
   } else if (!tieneTokenGoogle() || errorGoogle) {
@@ -129,7 +200,7 @@ function pintarMes(desde, hasta) {
   grilla.replaceChildren(...DIAS_SEMANA.map((d) => Object.assign(document.createElement('span'), { className: 'dia-semana', textContent: d })))
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
     const b = document.createElement('button')
-    b.type = 'button'; b.className = 'dia-mes'
+    b.type = 'button'; b.className = 'dia-mes'; b.dataset.fecha = f
     if (Number(f.slice(5, 7)) - 1 !== mes) b.classList.add('fuera')
     if (f === hoy) b.classList.add('hoy')
     if (f < hoy) b.classList.add('pasado')
@@ -149,10 +220,7 @@ function pintarMes(desde, hasta) {
     if (foto) { const im = document.createElement('img'); im.className = 'mini-pinta'; im.src = foto; im.alt = ''; b.append(im) }
     b.append(puntos)
     b.addEventListener('click', () => {
-      elegido = f
-      history.replaceState(null, '', `?dia=${f}`)
-      grilla.querySelectorAll('.dia-mes').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
-      pintarDia()
+      elegir(f)
       if (matchMedia('(max-width: 760px)').matches) $('#dia').scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
     grilla.append(b)
@@ -173,6 +241,18 @@ function pintarDia() {
   h.className = 'titulo-dia'
   caja.append(h)
   const futuro = elegido >= hoy
+
+  // pronóstico de este día (si está entre los próximos 7)
+  const climaDia = pronosticos.find((c) => c.fecha === elegido)
+  if (climaDia) {
+    const bloque = document.createElement('div'); bloque.className = 'pronostico-dia'
+    bloque.innerHTML = '<strong>Pronóstico de este día</strong><p class="rango"></p><p class="ayuda-suave"></p>'
+    bloque.querySelector('.rango').textContent =
+      `${Math.round(climaDia.temp_min)}°–${Math.round(climaDia.temp_max)}° · ${Math.round(climaDia.lluvia_prob)}% de probabilidad de lluvia`
+    bloque.querySelector('.ayuda-suave').textContent = climaDia.franjas
+      .map((f) => `${f.franja}: ${Math.round(f.temp_min)}°–${Math.round(f.temp_max)}°, lluvia ${Math.round(f.lluvia_prob)}%`).join(' · ')
+    caja.append(bloque)
+  }
 
   // eventos del día
   const delDia = eventos.filter((e) => e.fecha === elegido)
@@ -227,7 +307,7 @@ function pintarDia() {
 
   if (futuro) {
     const fila = document.createElement('div'); fila.className = 'fila acciones-dia'
-    const a1 = document.createElement('a'); a1.className = 'primario boton-enlace'; a1.href = enlaceArmar(); a1.textContent = '✨ Armar una pinta para este día'
+    const a1 = document.createElement('a'); a1.className = 'primario boton-enlace'; a1.href = enlaceArmar(); a1.textContent = 'Armar una pinta para este día'
     const a2 = document.createElement('a'); a2.className = 'secundario boton-enlace'; a2.href = `./pintas.html?${new URLSearchParams({ fecha: elegido })}`; a2.textContent = 'Elegir de Mis pintas'
     fila.append(a1, a2)
     caja.append(fila)

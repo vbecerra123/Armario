@@ -1,4 +1,4 @@
-import { supabase, $, mensaje, traducir, COLORES, montarNav } from './app.js'
+import { supabase, $, mensaje, traducir, COLORES, montarNav, aviso } from './app.js'
 import { mejorarFoto, modeloDescargado, cancelarMejora } from './lib/mejorar-foto.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
@@ -95,10 +95,19 @@ function pintarGrilla() {
   $('#sub').textContent = $('#sub').textContent.split(' · ')[0] + ` · ${prendas.length} prenda${prendas.length === 1 ? '' : 's'}`
   grilla.replaceChildren()
   if (!lista.length) {
-    const vacio = document.createElement('p')
-    vacio.className = 'vacio'
-    vacio.textContent = prendas.length ? 'No hay prendas de este tipo.' : 'Tu armario está vacío. Empieza con "+ Agregar prenda".'
-    grilla.append(vacio)
+    if (prendas.length) {
+      const vacio = document.createElement('p')
+      vacio.className = 'vacio'
+      vacio.textContent = 'No hay prendas de este tipo.'
+      grilla.append(vacio)
+    } else {
+      // Bienvenida, como en la app
+      const t = document.createElement('section')
+      t.className = 'tarjeta vacio-bienvenida'
+      t.innerHTML = '<h2>Tu armario empieza aquí</h2><p>Guarda algunas prendas y te ayudamos a combinarlas para tus planes.</p>' +
+        '<p class="destacado">Toca “Agregar prenda” cuando quieras empezar.</p>'
+      grilla.append(t)
+    }
     return
   }
   for (const p of lista) {
@@ -132,14 +141,66 @@ function pintarGrilla() {
 }
 
 // ------------------------------------------------------------------ formulario
-function prepararFormulario() {
-  const sel = form.categoria
-  sel.append(new Option('Elige…', ''))
+/** Llena el selector de tipo de prenda, agrupado como los optgroup de siempre (incluye las categorías propias). */
+function pintarCategorias() {
+  const sel = form.categoria, valor = sel.value
+  sel.replaceChildren(new Option('Elige…', ''))
   for (const [g, nombre] of GRUPOS.slice(1)) {
+    const delGrupo = categorias.filter((c) => c.grupo === g)
+    if (!delGrupo.length) continue
     const og = document.createElement('optgroup'); og.label = nombre
-    for (const c of categorias.filter((c) => c.grupo === g)) og.append(new Option(c.nombre, c.id))
+    for (const c of delGrupo) og.append(new Option(c.nombre, c.id))
     sel.append(og)
   }
+  sel.value = valor
+}
+
+// ------------------------------------------------------------------ categorías propias
+const claveCategoria = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '').replace(/\s+/g, ' ').trim()
+let grupoNuevo = ''
+
+function prepararCategorias() {
+  const dlg = $('#dlg-categoria'), caja = $('#categoria-grupos'), msg = $('#msg-categoria')
+  for (const [g, nombre] of GRUPOS.slice(1)) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'chip'; b.textContent = nombre; b.setAttribute('aria-pressed', 'false')
+    b.addEventListener('click', () => {
+      grupoNuevo = g
+      caja.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+      mensaje(msg, '')
+    })
+    caja.append(b)
+  }
+  $('#btn-crear-categoria').addEventListener('click', () => {
+    $('#categoria-nombre').value = ''; grupoNuevo = ''
+    caja.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', 'false'))
+    mensaje(msg, '')
+    dlg.showModal()
+  })
+  $('#categoria-cancelar').addEventListener('click', () => dlg.close())
+  $('#categoria-crear').addEventListener('click', async () => {
+    const nombre = $('#categoria-nombre').value.trim().replace(/\s+/g, ' ')
+    if (!nombre) return mensaje(msg, 'Escribe un nombre para la categoría.')
+    if (nombre.length > 40) return mensaje(msg, 'El nombre no puede superar 40 caracteres.')
+    if (!grupoNuevo) return mensaje(msg, 'Elige un grupo válido para la categoría.')
+    if (categorias.some((c) => claveCategoria(c.nombre) === claveCategoria(nombre))) return mensaje(msg, 'Ya existe una categoría con ese nombre.')
+    const boton = $('#categoria-crear'); boton.disabled = true; boton.textContent = 'Creando…'
+    const { data, error } = await supabase.from('categorias')
+      .insert({ nombre, grupo: grupoNuevo, orden: 1000, usuario_id: usuario.id })
+      .select('id, nombre, grupo').single()
+    boton.disabled = false; boton.textContent = 'Crear'
+    if (error) return mensaje(msg, `No se pudo crear la categoría: ${traducir(error.message)}`)
+    categorias.push(data)
+    pintarCategorias()
+    form.categoria.value = data.id
+    dlg.close()
+    aviso('Categoría creada')
+  })
+}
+
+function prepararFormulario() {
+  pintarCategorias()
+  prepararCategorias()
 
   const cajaColores = $('#chips-colores')
   for (const [nombre, hex] of Object.entries(COLORES)) cajaColores.append(chipColor(nombre, hex))
@@ -391,7 +452,7 @@ async function rellenarConIA() {
     aplicarSugerencia(cuerpo.sugerencia)
     estado.className = 'ayuda ia-ok'
     const s = cuerpo.sugerencia
-    estado.textContent = `✨ La IA llenó los datos${s.confianza < 0.6 ? ' (no está muy segura)' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`
+    estado.textContent = `Datos sugeridos${s.confianza < 0.6 ? ' con baja confianza' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`
   } catch (err) {
     if (turno !== analisis) return
     estado.className = 'ayuda'; estado.textContent = err.message

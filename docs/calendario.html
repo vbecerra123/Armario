@@ -25,6 +25,12 @@
     <!-- conexión con Google Calendar (se oculta si no está configurada) -->
     <section class="tarjeta google-cal" id="google" hidden></section>
 
+    <!-- pronóstico de los próximos 7 días (como en la app) -->
+    <section class="tarjeta" id="semana" aria-live="polite">
+      <div class="semana-cab"><h2>Próximos 7 días</h2><button type="button" class="enlace" id="semana-actualizar">Actualizar</button></div>
+      <div id="semana-contenido"><p class="cargando">Consultando el pronóstico…</p></div>
+    </section>
+
     <section class="tarjeta">
       <div class="mes-cab">
         <button type="button" class="secundario mes-flecha" id="mes-antes" aria-label="Mes anterior">‹</button>

@@ -95,7 +95,7 @@ export function montarVista(caja, opciones) {
     modos.append(b)
   }
   const boton = document.createElement('button'); boton.type = 'button'; boton.className = 'secundario'
-  boton.textContent = opciones.vistaUrl ? '🔄 Generar otra vez' : '✨ Ver cómo se ve junta'
+  boton.textContent = opciones.vistaUrl ? 'Generar otra vez' : 'Ver cómo se ve junta'
   const estado = document.createElement('p'); estado.className = 'ayuda'; estado.hidden = true
 
   boton.addEventListener('click', async () => {
@@ -107,7 +107,7 @@ export function montarVista(caja, opciones) {
       const { ruta, url } = await generarVista({ outfitId, usuarioId: opciones.usuarioId, prendas, urls: opciones.urls, modo: modoPreferido })
       img.src = url; figura.hidden = false
       estado.hidden = true
-      boton.textContent = '🔄 Generar otra vez'
+      boton.textContent = 'Generar otra vez'
       opciones.alGenerar?.(ruta, url)
     } catch (e) {
       estado.className = 'msg error'; estado.textContent = e.message

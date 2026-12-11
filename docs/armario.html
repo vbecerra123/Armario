@@ -69,6 +69,7 @@
 
       <label>Nombre<input name="nombre" maxlength="120" autocomplete="off" placeholder="Ej. Jean azul clásico…" required></label>
       <label>Tipo de prenda<select name="categoria" required></select></label>
+      <button type="button" class="enlace crear-categoria" id="btn-crear-categoria">+ Crear categoría</button>
 
       <fieldset>
         <legend>Colores <span class="ayuda">(el primero que marques es el principal)</span></legend>
@@ -116,6 +117,21 @@
       </div>
       <button type="button" class="enlace peligro solo-editar" id="btn-eliminar" hidden>Eliminar prenda</button>
     </form>
+  </dialog>
+
+  <!-- Categorías propias: solo las ve esta cuenta (como "+ Crear categoría" en la app) -->
+  <dialog id="dlg-categoria" aria-labelledby="categoria-titulo">
+    <button type="button" class="cerrar-dlg" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button>
+    <h2 id="categoria-titulo">Nueva categoría</h2>
+    <label>Nombre<input id="categoria-nombre" maxlength="40" autocomplete="off" placeholder="Ej. Cárdigan largo"></label>
+    <p class="etiqueta-campo">¿En qué grupo aparece?</p>
+    <div class="chips" id="categoria-grupos"></div>
+    <p class="ayuda">El grupo define cómo se combina la prenda.</p>
+    <p class="msg" id="msg-categoria" hidden></p>
+    <div class="fila">
+      <button type="button" class="secundario" id="categoria-cancelar">Cancelar</button>
+      <button type="button" class="primario" id="categoria-crear">Crear</button>
+    </div>
   </dialog>
 
   <script type="module" src="./armario.js"></script>

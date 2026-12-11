@@ -518,3 +518,26 @@ body.pagina-chat { padding-bottom: 0; }
 .vista .fila-botones { margin-top: 0; }
 .dia-mes .mini-pinta { width: 26px; height: 34px; object-fit: cover; border-radius: 6px; background: var(--catalogo); }
 @media (max-width: 420px) { .dia-mes .mini-pinta { width: 20px; height: 26px; } }
+
+/* ---------- Calendario: próximos 7 días (PronosticoSemana en la app) ---------- */
+.semana-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 4px; }
+.semana-cab h2 { margin: 0; }
+.semana { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.dia-pronostico { flex: 0 0 96px; scroll-snap-align: start; display: grid; justify-items: center; gap: 4px; padding: 10px 8px;
+  border-radius: 14px; border: 1px solid var(--borde); background: var(--fondo-2); color: var(--texto); font: inherit; cursor: pointer; }
+.dia-pronostico strong { font-size: .85rem; }
+.dia-pronostico .rango { color: var(--a1); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dia-pronostico .lluvia { font-size: .78rem; color: var(--suave); }
+.dia-pronostico[aria-pressed="true"] { border-color: var(--a1); background: color-mix(in srgb, var(--a1) 16%, var(--fondo)); }
+.ayuda-suave { margin: 4px 0 0; font-size: .82rem; color: var(--suave); }
+.pronostico-dia { margin: 0 0 12px; }
+.pronostico-dia .rango { margin: 2px 0; color: var(--a1); font-weight: 600; }
+
+/* ---------- Armario vacío (la app muestra una tarjeta de bienvenida) ---------- */
+.tarjeta.vacio-bienvenida { grid-column: 1 / -1; text-align: left; }
+.vacio-bienvenida p { margin: 6px 0 0; color: var(--suave); }
+.vacio-bienvenida .destacado { color: var(--a1); font-weight: 600; }
+
+/* ---------- Nueva categoría ---------- */
+.crear-categoria { margin-top: 6px; }
+#dlg-categoria .chips { margin-top: 4px; }

@@ -72,7 +72,7 @@ async function iniciar(u) {
 
   if (para.fecha) {
     const b = $('#para-dia'); b.hidden = false
-    b.textContent = `📅 Para ${nombreDia}${para.momento ? ` · ${para.momento}` : ''}${para.plan ? ` (${para.plan.toLowerCase()})` : ''}`
+    b.textContent = `Para ${nombreDia}${para.momento ? ` · ${para.momento}` : ''}${para.plan ? ` (${para.plan.toLowerCase()})` : ''}`
   }
   $('#fecha-plan').min = hoy
   $('#fecha-plan').value = para.fecha ?? sumarDias(hoy, 1)
@@ -200,7 +200,7 @@ function pintarPaso(def) {
     siguiente()
   }))
   const listo = def.multiple ? eleccion.accesorio.length > 0 : !!eleccion[def.id]
-  if (listo) fila.append(boton(paso === pasosActivos().length - 1 ? 'Ver mi pinta ✨' : 'Siguiente →', 'primario', siguiente))
+  if (listo) fila.append(boton(paso === pasosActivos().length - 1 ? 'Ver mi pinta' : 'Siguiente →', 'primario', siguiente))
   caja.append(fila)
 }
 
@@ -236,7 +236,7 @@ function opcion(def, prenda, sugerida) {
   const marcada = def.multiple ? eleccion.accesorio.some((x) => x.id === prenda.id) : eleccion[def.id]?.id === prenda.id
   b.setAttribute('aria-pressed', String(marcada))
   b.append(figura(prenda))
-  if (sugerida) { const s = document.createElement('span'); s.className = 'sugerida'; s.textContent = '✨ Combina'; b.append(s) }
+  if (sugerida) { const s = document.createElement('span'); s.className = 'sugerida'; s.textContent = 'Combina'; b.append(s) }
   b.addEventListener('click', () => {
     if (def.multiple) {
       eleccion.accesorio = marcada ? eleccion.accesorio.filter((x) => x.id !== prenda.id) : [...eleccion.accesorio, prenda]

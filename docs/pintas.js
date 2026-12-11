@@ -27,7 +27,7 @@ const { data: { session } } = await supabase.auth.getSession()
 if (!session) location.replace('./index.html')
 else {
   usuarioId = session.user.id
-  if (paraFecha) { $('#para-dia').hidden = false; $('#para-dia').textContent = `📅 Elige la pinta para ${nombreFecha}` }
+  if (paraFecha) { $('#para-dia').hidden = false; $('#para-dia').textContent = `Elige la pinta para ${nombreFecha}` }
   cargar()
 }
 
@@ -132,7 +132,7 @@ function tarjeta(o) {
   const poner = boton(yaHoy ? '✓ Puesta hoy' : 'Me la pongo hoy', 'primario', () => ponerHoy(o, poner))
   poner.disabled = yaHoy
   if (paraFecha) {
-    const usar = boton(`📅 Usar para ${nombreFecha}`, 'primario', () => usarPara(o, usar))
+    const usar = boton(`Usar para ${nombreFecha}`, 'primario', () => usarPara(o, usar))
     fila.append(usar)
     poner.className = 'secundario'
   }

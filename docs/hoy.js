@@ -92,19 +92,26 @@ async function cargarClima() {
     }
   } catch (e) {
     clima = null
-    caja.innerHTML = '<p class="msg error"></p>'
+    caja.innerHTML = '<h2>Pronóstico de hoy</h2><p class="msg error"></p><button type="button" class="enlace">Intentar de nuevo</button>'
     mensaje($('.msg', caja), `No pude consultar el clima (${e.message}). Igual puedo sugerirte outfits.`)
+    $('.enlace', caja).addEventListener('click', () => cargarClima())
     return
   }
   const icono = (p) => (p >= 60 ? '🌧️' : p >= 30 ? '🌦️' : '⛅')
   caja.innerHTML = `
-    <div class="clima-cab"><h2></h2><span class="clima-rango"></span></div>
-    <p class="sub ubicacion-privacidad" hidden>Ubicación actual usada solo para consultar el clima; no se guarda.</p>
+    <div class="clima-cab">
+      <div><span class="clima-etiqueta">Pronóstico de hoy</span><h2></h2><span class="clima-fecha"></span></div>
+      <span class="clima-rango"></span>
+    </div>
+    <p class="sub ubicacion-privacidad" hidden>Ubicación usada solo para el clima; no se guarda.</p>
     <div class="franjas"></div>
-    <p class="sub consejo"></p>`
+    <p class="consejo"></p>
+    <div class="clima-pie"><span>Pronóstico de Open-Meteo</span><button type="button" class="enlace">Actualizar</button></div>`
   $('h2', caja).textContent = `Clima en ${clima.ciudad.split(',')[0]}`
+  $('.clima-fecha', caja).textContent = $('#fecha').textContent
+  $('.clima-pie .enlace', caja).addEventListener('click', () => cargarClima())
   $('.ubicacion-privacidad', caja).hidden = clima.ciudad !== 'Tu ubicación actual'
-  $('.clima-rango', caja).textContent = `${clima.temp_min}° – ${clima.temp_max}°`
+  $('.clima-rango', caja).textContent = `${clima.temp_min}°–${clima.temp_max}°`
   for (const f of clima.franjas) {
     const d = document.createElement('div'); d.className = 'franja'
     d.innerHTML = '<span class="f-nombre"></span><span class="f-icono" aria-hidden="true"></span><strong></strong><span class="f-lluvia"></span>'
@@ -114,9 +121,19 @@ async function cargarClima() {
     d.querySelector('.f-lluvia').textContent = `lluvia ${f.lluvia_prob}%`
     $('.franjas', caja).append(d)
   }
-  const lluvia = Math.max(...clima.franjas.map((f) => f.lluvia_prob))
-  $('.consejo', caja).textContent = lluvia >= 60 ? 'Lleva algo para la lluvia: zapatos cerrados y una chaqueta que aguante agua.'
-    : clima.temp_min < 12 ? 'Hace frío temprano y en la noche: piensa en capas.' : 'Buen día para ir ligero, con una capa por si acaso.'
+  $('.consejo', caja).textContent = consejoClima(clima)
+}
+
+/** Consejo bajo el clima, con los datos por franja (el mismo texto que ReglasHoy.consejo en la app). */
+export function consejoClima(c) {
+  const franja = c.franjas.reduce((a, f) => (!a || f.lluvia_prob > a.lluvia_prob ? f : a), null)
+  const lluvia = Math.round(franja?.lluvia_prob ?? c.lluvia_prob ?? 0)
+  const cuando = franja ? ` en la ${franja.franja}` : ''
+  const g = (t) => `${Math.round(t)}°`
+  if (lluvia >= 50) return `Lluvia probable: ${lluvia}%${cuando}. Elige calzado cerrado y una capa impermeable.`
+  if (lluvia >= 25) return `Puede llover (${lluvia}%${cuando}). Lleva algo ligero para cubrirte.`
+  if (c.temp_min < 10) return `La mínima baja a ${g(c.temp_min)}; una capa abrigada puede ser suficiente.`
+  return `Se esperan ${g(c.temp_min)}–${g(c.temp_max)} y la lluvia no supera ${lluvia}%; no necesitas sumar capas por precaución.`
 }
 
 function obtenerUbicacionActual() {
@@ -303,7 +320,7 @@ async function mostrarPlaneada() {
   }
   const { data: puestas } = await supabase.from('usos').select('outfit_id').eq('fecha', hoy)
   const caja = $('#planeada')
-  caja.replaceChildren(Object.assign(document.createElement('h2'), { textContent: data.length === 1 ? '📅 Tu pinta lista para hoy' : '📅 Tus pintas listas para hoy' }))
+  caja.replaceChildren(Object.assign(document.createElement('h2'), { textContent: data.length === 1 ? 'Tu pinta lista para hoy' : 'Tus pintas listas para hoy' }))
   for (const x of data) {
     const o = x.outfits
     if (!o) continue
@@ -345,7 +362,7 @@ async function mostrarEventos() {
     const eventos = await eventosGoogle(hoy, hoy)
     if (!eventos.length) return
     const p = $('#eventos-hoy')
-    p.textContent = `📅 En tu calendario: ${eventos.slice(0, 4).map(etiquetaEvento).join(' · ')}${eventos.length > 4 ? '…' : ''}`
+    p.textContent = `En tu calendario: ${eventos.slice(0, 4).map(etiquetaEvento).join(' · ')}${eventos.length > 4 ? '…' : ''}`
     p.hidden = false
     const sugerido = planDelDia(eventos)
     if (sugerido && !plan) { plan = sugerido; marcar('#chips-plan', plan) }
