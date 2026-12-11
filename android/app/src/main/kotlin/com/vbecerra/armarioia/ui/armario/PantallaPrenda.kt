@@ -33,6 +33,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.text.input.KeyboardType
+import com.vbecerra.armarioia.datos.ReglasCompra
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -111,6 +116,8 @@ class AccionesPrenda(
     val alternarOcasion: (Int) -> Unit = {},
     val estado: (String) -> Unit = {},
     val notas: (String) -> Unit = {},
+    val precio: (String) -> Unit = {},
+    val fechaCompra: (String?) -> Unit = {},
     val tomarFoto: () -> Unit = {},
     val elegirFoto: () -> Unit = {},
     val mejorar: () -> Unit = {},
@@ -148,6 +155,7 @@ fun PantallaPrenda(prendaId: String?, onCerrar: () -> Unit) {
             agregarOtroColor = vm::agregarOtroColor, estampado = vm::estampado, material = vm::material,
             formalidad = vm::formalidad, calidez = vm::calidez, aptaLluvia = vm::aptaLluvia, favorita = vm::favorita,
             alternarOcasion = vm::alternarOcasion, estado = vm::estadoPrenda, notas = vm::notas,
+            precio = vm::precio, fechaCompra = vm::fechaCompra,
             tomarFoto = {
                 val uri = nuevoArchivoCamara(contexto)
                 uriCamara = uri
@@ -269,6 +277,8 @@ fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
                 shape = MaterialTheme.shapes.small, colors = bordeSuave(),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            SeccionCompra(estado, acciones)
 
             estado.aviso?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -544,6 +554,55 @@ private fun SelectorCategoria(
                 TextButton(onClick = { cerrarDialogo() }, enabled = !creando) { Text("Cancelar") }
             },
         )
+    }
+}
+
+/** Fase 12: "Compra" plegable (precio y fecha), con el costo por uso si ya tiene precio. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SeccionCompra(estado: EstadoPrenda, acciones: AccionesPrenda) {
+    var abierta by rememberSaveable { mutableStateOf(estado.precio.isNotEmpty() || estado.fechaCompra != null) }
+    var verCalendario by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { abierta = !abierta }) {
+            Text(if (abierta) "Compra (opcional) ▴" else "Compra (opcional) ▾")
+        }
+        if (abierta) {
+            OutlinedTextField(
+                value = estado.precio, onValueChange = acciones.precio,
+                label = { Text("Precio") }, placeholder = { Text("Ej. 120000") },
+                prefix = { Text("$ ") }, singleLine = true, shape = MaterialTheme.shapes.small, colors = bordeSuave(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                supportingText = {
+                    val valor = ReglasCompra.leerPrecio(estado.precio)
+                    Text(ReglasCompra.textoCostoPorUso(valor, estado.vecesUsada) ?: "Sirve para calcular cuánto te cuesta cada uso.")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { verCalendario = true }, shape = MaterialTheme.shapes.small) {
+                    Text(estado.fechaCompra?.let { "Comprada el ${ReglasCompra.fechaCorta(it)}" } ?: "Fecha de compra")
+                }
+                if (estado.fechaCompra != null) TextButton(onClick = { acciones.fechaCompra(null) }) { Text("Quitar") }
+            }
+        }
+    }
+    if (verCalendario) {
+        val inicial = estado.fechaCompra?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            ?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        val estadoFecha = rememberDatePickerState(initialSelectedDateMillis = inicial)
+        DatePickerDialog(
+            onDismissRequest = { verCalendario = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    estadoFecha.selectedDateMillis?.let {
+                        acciones.fechaCompra(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())
+                    }
+                    verCalendario = false
+                }) { Text("Listo") }
+            },
+            dismissButton = { TextButton(onClick = { verCalendario = false }) { Text("Cancelar") } },
+        ) { DatePicker(estadoFecha) }
     }
 }
 

@@ -100,6 +100,55 @@ class RepositorioVista(
         return ruta to url
     }
 
+    /**
+     * Fase 15: la imagen para compartir. La de "Ver cómo se ve" si existe; si no, el collage de las fotos.
+     * Abajo, el nombre de la pinta y una marca pequeña "Armario IA" (sin correo ni apodo de la persona).
+     */
+    suspend fun imagenParaCompartir(piezas: List<PiezaPinta>, urls: Map<String, String>, vistaUrl: String?, titulo: String): ByteArray {
+        val base: Bitmap = vistaUrl?.let { u ->
+            runCatching { funciones.descargar(u) }.getOrNull()?.let { b -> withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(b, 0, b.size) } }
+        } ?: run {
+            val orden = Collage.ordenar(piezas)
+            val fotos = coroutineScope {
+                orden.map { p ->
+                    async {
+                        val url = p.fotoPath?.let { urls[it] } ?: return@async null
+                        runCatching { funciones.descargar(url) }.getOrNull()
+                            ?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            if (fotos.isEmpty()) throw ErrorArmario("Ninguna prenda de esta pinta tiene foto. Agrega fotos en tu armario.")
+            val jpeg = withContext(Dispatchers.Default) { dibujarCollage(fotos) }
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        }
+        return withContext(Dispatchers.Default) { conPie(base, titulo) }
+    }
+
+    private fun conPie(img: Bitmap, titulo: String): ByteArray {
+        val ancho = 1000
+        val alto = (img.height * ancho / img.width.toFloat()).toInt()
+        val pie = 110
+        val lienzo = Bitmap.createBitmap(ancho, alto + pie, Bitmap.Config.ARGB_8888)
+        val c = Canvas(lienzo)
+        c.drawColor(android.graphics.Color.rgb(0xF6, 0xF4, 0xED))
+        c.drawBitmap(img, null, RectF(0f, 0f, ancho.toFloat(), alto.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        img.recycle()
+        val texto = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(0x29, 0x2D, 0x26); textSize = 40f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        }
+        val marca = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(0x5C, 0x6B, 0x4F); textSize = 28f; textAlign = Paint.Align.RIGHT }
+        val nombre = titulo.ifBlank { "Mi pinta" }.let { if (it.length > 38) it.take(37) + "…" else it }
+        c.drawText(nombre, 36f, alto + pie / 2f + 14f, texto)
+        c.drawText("Armario IA", ancho - 36f, alto + pie / 2f + 10f, marca)
+        return ByteArrayOutputStream().use { s ->
+            lienzo.compress(Bitmap.CompressFormat.JPEG, 90, s)
+            lienzo.recycle()
+            s.toByteArray()
+        }
+    }
+
     private fun pieza(p: PiezaPinta, enCollage: Boolean) = buildJsonObject {
         put("rol", p.grupo); put("nombre", p.nombre)
         put("colores", JsonArray(p.colores.map { JsonPrimitive(it) })); put("en_collage", enCollage)

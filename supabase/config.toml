@@ -35,3 +35,8 @@ import_map = "./functions/sugerir/deno.json"
 # Valida la sesión ella misma (withSupabase auth 'user', con RLS) y maneja CORS. Reglas de _shared/armar.ts.
 verify_jwt = false
 import_map = "./functions/armar/deno.json"
+
+[functions.maleta]
+# Maleta para viajes (Fase 16). Valida la sesión ella misma (withSupabase auth 'user', con RLS). Reglas de _shared/maleta.ts.
+verify_jwt = false
+import_map = "./functions/maleta/deno.json"

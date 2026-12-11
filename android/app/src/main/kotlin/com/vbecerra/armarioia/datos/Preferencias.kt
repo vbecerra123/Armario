@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -68,6 +69,25 @@ class Preferencias(private val contexto: Context) : PreferenciasFoto {
     /** "Recordarme planear mañana" (8 p. m., solo si no hay nada planeado): apagado por defecto. */
     val avisoNoche: Flow<Boolean> = contexto.almacen.data.map { it[avisoNocheClave] ?: false }
     suspend fun cambiarAvisoNoche(v: Boolean) { contexto.almacen.edit { it[avisoNocheClave] = v } }
+
+    private val olvidadasClave = stringSetPreferencesKey("olvidadas_pospuestas")
+    private val avisoLavanderiaClave = booleanPreferencesKey("aviso_lavanderia")
+
+    /** Fase 14: "Recordarme la lavandería" (sábados 10 a. m.): apagado por defecto. */
+    val avisoLavanderia: Flow<Boolean> = contexto.almacen.data.map { it[avisoLavanderiaClave] ?: false }
+    suspend fun cambiarAvisoLavanderia(v: Boolean) { contexto.almacen.edit { it[avisoLavanderiaClave] = v } }
+
+    /** Fase 12: prendas olvidadas con "Ahora no" en Hoy → hasta qué día no se vuelven a ofrecer ("id|AAAA-MM-DD"). */
+    val olvidadasPospuestas: Flow<Map<String, String>> = contexto.almacen.data.map { p ->
+        p[olvidadasClave].orEmpty().mapNotNull { it.split('|').takeIf { x -> x.size == 2 }?.let { (id, hasta) -> id to hasta } }.toMap()
+    }
+    suspend fun posponerOlvidada(id: String, hasta: String, hoy: String) {
+        contexto.almacen.edit { p ->
+            // De paso se limpian las que ya vencieron.
+            val vigentes = p[olvidadasClave].orEmpty().filter { it.substringAfter('|') >= hoy && !it.startsWith("$id|") }
+            p[olvidadasClave] = (vigentes + "$id|$hasta").toSet()
+        }
+    }
 
     /** Quitar el fondo localmente al elegir una foto: activado por defecto. */
     override val autoMejorar: Flow<Boolean> = contexto.almacen.data.map { it[autoMejorarClave] ?: true }

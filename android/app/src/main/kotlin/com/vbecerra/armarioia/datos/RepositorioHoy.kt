@@ -104,6 +104,8 @@ data class PedidoDia(
     val saleDeNoche: Boolean,
     val ciudadDestino: String?,
     val ubicacionActual: CoordenadasActuales? = null,
+    /** Fase 12: "Sugerirme con ella" (una prenda olvidada que debe ir en todas las propuestas). */
+    val incluirPrendaId: String? = null,
 )
 
 data class CoordenadasActuales(val latitud: Double, val longitud: Double)
@@ -167,6 +169,7 @@ class RepositorioHoy(
                     put("longitud", it.longitud)
                 }
                 put("cantidad", 9)
+                p.incluirPrendaId?.let { put("incluir_prenda_id", it) }
             },
             falla = "No pude armar sugerencias. Intenta de nuevo.",
         )
@@ -174,6 +177,12 @@ class RepositorioHoy(
     }
 
     suspend fun firmar(rutas: List<String>): Map<String, String> = armario.firmar(rutas)
+
+    /** Fase 14: grupo de una prenda (para no marcar calzado ni accesorios al mandar a lavar). */
+    fun grupoDe(id: String): String = armario.prenda(id)?.grupo.orEmpty()
+
+    /** Fase 14: "¿Algo va para lavar?" → esas prendas pasan a la lavandería. */
+    suspend fun mandarALavar(ids: Set<String>) = armario.cambiarEstado(ids, "lavanderia")
 
     /** Cuántas prendas tiene (para el mensaje de armario vacío). */
     suspend fun totalPrendas(): Int {

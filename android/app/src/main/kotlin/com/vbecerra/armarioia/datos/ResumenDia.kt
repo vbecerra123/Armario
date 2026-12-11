@@ -45,6 +45,18 @@ object ReglasAviso {
         return Duration.between(ahora, proxima)
     }
 
+    /** Fase 14: cuánto falta para el próximo [dia] a la [hora] (si ya pasó esta semana, la siguiente). */
+    fun retrasoSemanal(ahora: LocalDateTime, dia: java.time.DayOfWeek, hora: LocalTime): Duration {
+        var proxima = ahora.toLocalDate().with(java.time.temporal.TemporalAdjusters.nextOrSame(dia)).atTime(hora)
+        if (!proxima.isAfter(ahora)) proxima = proxima.plusWeeks(1)
+        return Duration.between(ahora, proxima)
+    }
+
+    /** Fase 14: aviso de la lavandería, solo si hay prendas ahí hace 5 días o más. */
+    fun avisoLavanderia(nombres: List<String>): Pair<String, String>? = if (nombres.isEmpty()) null else
+        "¿Ya lavaste?" to "${listaPrendas(nombres, 3)} ${if (nombres.size == 1) "sigue" else "siguen"} en la lavandería. " +
+            "Cuando las laves, toca \"Ya lavé todo\" en Armario."
+
     /** "06:30" → 6:30. Si el texto no sirve, la hora por defecto. */
     fun leerHora(texto: String?): LocalTime = runCatching { LocalTime.parse(texto) }.getOrDefault(HORA_MANANA)
 

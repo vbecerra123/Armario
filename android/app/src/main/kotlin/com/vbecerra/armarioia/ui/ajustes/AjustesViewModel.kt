@@ -37,6 +37,7 @@ data class EstadoAjustes(
     val avisoManana: Boolean = false,
     val horaAviso: String = "06:30",
     val avisoNoche: Boolean = false,
+    val avisoLavanderia: Boolean = false,
     val estadoAsistente: String = "Comprobando…",
     val resumen: ResumenDatos? = null,
     val clave: String = "",
@@ -65,6 +66,7 @@ class AjustesViewModel(
         viewModelScope.launch { preferencias.avisoManana.collect { v -> _estado.update { it.copy(avisoManana = v) } } }
         viewModelScope.launch { preferencias.horaAviso.collect { v -> _estado.update { it.copy(horaAviso = v) } } }
         viewModelScope.launch { preferencias.avisoNoche.collect { v -> _estado.update { it.copy(avisoNoche = v) } } }
+        viewModelScope.launch { preferencias.avisoLavanderia.collect { v -> _estado.update { it.copy(avisoLavanderia = v) } } }
         viewModelScope.launch {
             try {
                 val p = repo.perfil()
@@ -106,6 +108,7 @@ class AjustesViewModel(
         preferencias.cambiarHoraAviso("%02d:%02d".format(java.util.Locale.ROOT, hora, minuto))
     }
     fun avisoNoche(v: Boolean) = viewModelScope.launch { preferencias.cambiarAvisoNoche(v) }
+    fun avisoLavanderia(v: Boolean) = viewModelScope.launch { preferencias.cambiarAvisoLavanderia(v) }
 
     /** "Desconectar Google Calendar": la app deja de reconectarse sola al abrir Calendario. */
     fun olvidarGoogleCalendar() = viewModelScope.launch { preferencias.cambiarGoogleCalendarUsuario(null) }

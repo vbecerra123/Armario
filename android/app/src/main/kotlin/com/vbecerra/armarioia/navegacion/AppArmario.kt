@@ -43,7 +43,14 @@ import com.vbecerra.armarioia.ui.hoy.PantallaHoy
 import com.vbecerra.armarioia.ui.componentes.LogoMarca
 import com.vbecerra.armarioia.ui.login.PantallaLogin
 import com.vbecerra.armarioia.ui.pantallas.PantallaPendiente
+import com.vbecerra.armarioia.ui.compras.PantallaDeseos
+import com.vbecerra.armarioia.ui.compras.PantallaMeLoCompro
+import com.vbecerra.armarioia.ui.estadisticas.PantallaEstadisticas
+import com.vbecerra.armarioia.ui.retos.PantallaRetos
+import com.vbecerra.armarioia.ui.soltar.PantallaSoltar
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
+import com.vbecerra.armarioia.ui.viajes.PantallaViaje
+import com.vbecerra.armarioia.ui.viajes.PantallaViajes
 
 /**
  * Raíz de la app según la sesión: login si no hay sesión, la app si la hay.
@@ -97,6 +104,7 @@ fun AppArmario() {
                     PantallaHoy(
                         onAsistente = abrirAsistente,
                         onCalendario = { irA(Seccion.CALENDARIO, Calendario()) },
+                        onRetos = { pila.add(Retos) },
                     )
                 }
                 entry<Calendario> { d ->
@@ -130,16 +138,50 @@ fun AppArmario() {
                     PantallaArmario(
                         onAgregar = { pila.add(EditarPrenda()) },
                         onEditar = { p -> pila.add(EditarPrenda(p.id)) },
+                        onEstadisticas = { pila.add(Estadisticas) },
+                        onMeLoCompro = { pila.add(MeLoCompro) },
+                        onDeseos = { pila.add(Deseos) },
                     )
                 }
                 entry<EditarPrenda> { destino ->
                     PantallaPrenda(prendaId = destino.prendaId, onCerrar = { if (pila.lastOrNull() is EditarPrenda) pila.removeLastOrNull() })
                 }
                 entry<Ajustes> {
-                    PantallaAjustes(onAsistente = { abrirAsistente(null) }, onHistorial = { pila.add(Historial) })
+                    PantallaAjustes(
+                        onAsistente = { abrirAsistente(null) },
+                        onHistorial = { pila.add(Historial) },
+                        onViajes = { pila.add(Viajes) },
+                        onRetos = { pila.add(Retos) },
+                    )
                 }
                 entry<Historial> { PantallaHistorial() }
                 entry<Asistente> { a -> PantallaAsistente(pregunta = a.pregunta) }
+                entry<Estadisticas> {
+                    PantallaEstadisticas(
+                        onDeseos = { pila.add(Deseos) },
+                        onSoltar = { pila.add(Soltar) },
+                    )
+                }
+                entry<MeLoCompro> {
+                    PantallaMeLoCompro(
+                        onAgregarPrenda = { pila.add(EditarPrenda()) },
+                        onDeseos = { pila.add(Deseos) },
+                    )
+                }
+                entry<Deseos> {
+                    PantallaDeseos(
+                        onYaLaCompre = { pila.add(EditarPrenda()) },
+                        onMeLoCompro = { pila.add(MeLoCompro) },
+                    )
+                }
+                entry<Viajes> {
+                    PantallaViajes(onAbrir = { id -> pila.add(ViajeDetalle(id)) })
+                }
+                entry<ViajeDetalle> { v ->
+                    PantallaViaje(id = v.viajeId, onCerrar = { if (pila.lastOrNull() is ViajeDetalle) pila.removeLastOrNull() })
+                }
+                entry<Retos> { PantallaRetos() }
+                entry<Soltar> { PantallaSoltar() }
             },
         )
     }

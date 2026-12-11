@@ -56,4 +56,16 @@ class Contenedor(contexto: android.content.Context) {
 
     /** Resumen del día para el widget y el aviso de la mañana. */
     val resumenDia = ServicioResumenDia(app, hoy, sesion, ia)
+
+    /** Fase 12: cifras del armario, prendas olvidadas y para soltar. */
+    val estadisticas = RepositorioEstadisticas(supabase, armario)
+
+    /** Fase 13: "¿Me lo compro?", huecos y lista de deseos. */
+    val deseos = RepositorioDeseos(supabase, clienteFunciones, armario)
+
+    /** Fase 16: viajes y su maleta. */
+    val viajes = RepositorioViajes(supabase, clienteFunciones, armario, alCambiarHoy)
+
+    /** Fase 17: retos y rachas. */
+    val retos = RepositorioRetos(supabase, armario, estadisticas)
 }

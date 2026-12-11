@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import com.vbecerra.armarioia.datos.ReglasCompra
+import com.vbecerra.armarioia.ui.componentes.HojaLavanderia
+import com.vbecerra.armarioia.ui.componentes.ReglasLavanderia
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -84,6 +89,11 @@ class AccionesHoy(
     val ciudad: (String) -> Unit = {},
     val confirmarCiudad: () -> Unit = {},
     val actualizarClima: () -> Unit = {},
+    val sugerirConOlvidada: () -> Unit = {},
+    val mandarALavar: (Set<String>) -> Unit = {},
+    val verRetos: () -> Unit = {},
+    val cerrarLavanderia: () -> Unit = {},
+    val posponerOlvidada: () -> Unit = {},
     val sugerir: () -> Unit = {},
     val aceptar: (Int) -> Unit = {},
     val otraOpcion: (Int) -> Unit = {},
@@ -104,6 +114,7 @@ fun PantallaHoy(
     onAsistente: (String) -> Unit,
     onCalendario: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetos: () -> Unit = {},
     vm: HoyViewModel = viewModel(factory = HoyViewModel.Fabrica),
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -137,6 +148,11 @@ fun PantallaHoy(
             preguntarAsistente = { onAsistente(estado.mensajeClaude.replace("Usa mi conector Armario. ", "")) },
             verCalendario = onCalendario,
             actualizarClima = vm::cargarClima,
+            sugerirConOlvidada = vm::sugerirConOlvidada,
+            mandarALavar = vm::mandarALavar,
+            cerrarLavanderia = vm::cerrarLavanderia,
+            posponerOlvidada = vm::posponerOlvidada,
+            verRetos = onRetos,
         ),
         modifier = modifier,
     )
@@ -166,6 +182,13 @@ fun ContenidoHoy(estado: EstadoHoy, acciones: AccionesHoy, modifier: Modifier = 
         }
         item { TarjetaClima(estado, acciones.actualizarClima) }
         if (estado.planeadas.isNotEmpty()) item { TarjetaPlaneadas(estado, acciones) }
+        estado.olvidada?.let { p -> item { TarjetaOlvidada(p, estado, acciones) } }
+        if (estado.racha > 0 || estado.textoReto != null) item {
+            Tarjeta(Modifier.clickable(onClick = acciones.verRetos)) {
+                if (estado.racha > 0) Text(com.vbecerra.armarioia.datos.ReglasRetos.textoRacha(estado.racha), color = MaterialTheme.colorScheme.primary)
+                estado.textoReto?.let { Text("Tu reto: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
         item { TarjetaDia(estado, acciones) }
 
         estado.sinCandidatos?.let { texto -> item { Tarjeta { Text(texto) } } }
@@ -177,6 +200,42 @@ fun ContenidoHoy(estado: EstadoHoy, acciones: AccionesHoy, modifier: Modifier = 
     }
 
     estado.rechazando?.let { DialogoMotivo(estado, acciones) }
+    estado.paraLavar?.let { prendas ->
+        HojaLavanderia(
+            titulo = "¿Algo va para lavar?",
+            texto = "Lo que marques pasa a la lavandería y no te lo sugiero hasta que lo laves.",
+            boton = "Mandar a lavar",
+            prendas = prendas,
+            marcadas = ReglasLavanderia.marcadasPorDefecto(prendas),
+            onListo = acciones.mandarALavar,
+            onCerrar = acciones.cerrarLavanderia,
+        )
+    }
+}
+
+/** Fase 12: "¿Hoy le damos una oportunidad a…?" con una prenda que no usas hace tiempo. */
+@Composable
+private fun TarjetaOlvidada(p: com.vbecerra.armarioia.datos.Prenda, estado: EstadoHoy, acciones: AccionesHoy) {
+    Tarjeta {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(64.dp, 84.dp).clip(MaterialTheme.shapes.extraSmall)) {
+                FotoPrenda(p.fotoPath, p.fotoPath?.let { estado.urls[it] }, p.nombre, p.colores.firstOrNull(), p.categoria, Modifier.fillMaxSize())
+            }
+            Column(Modifier.weight(1f)) {
+                Text("¿Hoy le damos una oportunidad a tu ${p.nombre.replaceFirstChar { it.lowercase() }}?", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    p.ultimoUso?.let { "La usaste por última vez el ${ReglasCompra.fechaCorta(it)}." } ?: "Todavía no la has usado.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(acciones.sugerirConOlvidada, enabled = !estado.sugiriendo, shape = MaterialTheme.shapes.small, modifier = Modifier.weight(1f)) {
+                Text("Sugerirme con ella")
+            }
+            TextButton(acciones.posponerOlvidada) { Text("Ahora no") }
+        }
+    }
 }
 
 /** Tarjeta de clima: franjas mañana, tarde y noche, y un consejo (cargarClima en docs/hoy.js). */
@@ -335,6 +394,11 @@ private fun TarjetaOutfit(indice: Int, c: Candidato, estado: EstadoHoy, acciones
     Tarjeta {
         FotosOutfit(c.prendas, estado.urls)
         Text(ReglasHoy.porQue(c), style = MaterialTheme.typography.bodyMedium)
+        com.vbecerra.armarioia.ui.componentes.BotonCompartir(
+            titulo = estado.plan ?: "Mi pinta de hoy",
+            piezas = c.prendas.map { com.vbecerra.armarioia.datos.PiezaPinta(it.grupo, it.nombre, it.colores, it.fotoPath) },
+            urls = estado.urls, vistaUrl = null,
+        )
         if (indice in estado.aceptados) {
             Text("¡Listo! Lo guardé en tu historial. Que te vaya bien hoy.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         } else {

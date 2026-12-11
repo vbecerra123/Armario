@@ -29,6 +29,15 @@ import kotlinx.serialization.Serializable
 @Serializable data object Ajustes : NavKey
 @Serializable data object Historial : NavKey
 
+// Fases 12 a 18
+@Serializable data object Estadisticas : NavKey
+@Serializable data object MeLoCompro : NavKey
+@Serializable data object Deseos : NavKey
+@Serializable data object Viajes : NavKey
+@Serializable data class ViajeDetalle(val viajeId: String) : NavKey
+@Serializable data object Retos : NavKey
+@Serializable data object Soltar : NavKey
+
 /** [pregunta]: queda escrita para que la persona la revise y la envíe (nunca se envía sola). */
 @Serializable data class Asistente(val pregunta: String? = null) : NavKey
 

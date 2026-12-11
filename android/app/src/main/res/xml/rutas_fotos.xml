@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Carpeta temporal donde la cámara deja la foto (FileProvider). Solo la caché de la app. -->
+<!-- Carpetas de la caché que se comparten por FileProvider: la foto temporal de la cámara
+     y la imagen de una pinta que se comparte (Fase 15). Nada fuera de la caché de la app. -->
 <paths>
     <cache-path name="fotos" path="fotos/" />
+    <cache-path name="compartir" path="compartir/" />
 </paths>

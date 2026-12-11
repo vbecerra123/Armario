@@ -38,12 +38,22 @@ data class Prenda(
     @SerialName("foto_path") val fotoPath: String? = null,
     val ocasiones: List<String> = emptyList(),
     @SerialName("veces_usada") val vecesUsada: Int = 0,
+    /** Fase 12: precio en pesos (opcional) y fecha de compra (AAAA-MM-DD, opcional). */
+    val precio: Long? = null,
+    @SerialName("fecha_compra") val fechaCompra: String? = null,
+    @SerialName("ultimo_uso") val ultimoUso: String? = null,
+    /** Fase 14: desde cuándo está en su estado (p. ej. en lavandería). */
+    @SerialName("estado_desde") val estadoDesde: String? = null,
+    /** Fase 18: por qué se archivó (donada, vendida, regalada u otro) y cuándo. */
+    @SerialName("motivo_archivo") val motivoArchivo: String? = null,
+    @SerialName("archivada_en") val archivadaEn: String? = null,
 )
 
-/** Columnas que se leen de `v_prendas` (las mismas que usa docs/armario.js, más `material`). */
+/** Columnas que se leen de `v_prendas` (las mismas que usa docs/armario.js, más `material` y las de las Fases 12 a 18). */
 val COLUMNAS_PRENDA = listOf(
     "id", "nombre", "categoria_id", "categoria", "grupo", "colores", "estampado", "material", "formalidad", "calidez",
     "apta_lluvia", "favorita", "estado", "notas", "foto_path", "ocasiones", "veces_usada",
+    "precio", "fecha_compra", "ultimo_uso", "estado_desde", "motivo_archivo", "archivada_en",
 )
 
 /** Lo que se escribe en `prendas` al guardar el formulario. */
@@ -60,4 +70,6 @@ data class DatosPrenda(
     val estado: String,
     val notas: String?,
     val ocasionIds: Set<Int>,
+    val precio: Long? = null,
+    val fechaCompra: String? = null,
 )

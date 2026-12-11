@@ -29,9 +29,13 @@ class ArmarioApp : Application() {
         // Avisos: se reprograman al abrir la app y cada vez que cambian en Ajustes.
         val p = contenedor.preferencias
         alcance.launch {
-            combine(p.avisoManana, p.horaAviso, p.avisoNoche) { manana, hora, noche -> Triple(manana, hora, noche) }
+            combine(p.avisoManana, p.horaAviso, p.avisoNoche, p.avisoLavanderia) { manana, hora, noche, lavanderia ->
+                listOf(manana, hora, noche, lavanderia)
+            }
                 .distinctUntilChanged()
-                .collect { (manana, hora, noche) -> Avisos.programar(this@ArmarioApp, manana, ReglasAviso.leerHora(hora), noche) }
+                .collect { (manana, hora, noche, lavanderia) ->
+                    Avisos.programar(this@ArmarioApp, manana as Boolean, ReglasAviso.leerHora(hora as String), noche as Boolean, lavanderia as Boolean)
+                }
         }
 
         // Al entrar o salir de la cuenta, el widget cambia (tu día, o "Entra a Armario IA").

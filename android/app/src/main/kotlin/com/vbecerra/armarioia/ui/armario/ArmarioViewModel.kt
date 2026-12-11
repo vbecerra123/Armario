@@ -29,9 +29,16 @@ data class EstadoArmario(
     val urls: Map<String, String> = emptyMap(),
     val subtitulo: String = "Cargando…",
     val error: String? = null,
-)
+    val lavando: Boolean = false,
+) {
+    /** Fase 14: prendas en la lavandería (para el filtro y "Ya lavé todo"). */
+    val enLavanderia get() = todas.filter { it.estado == "lavanderia" }
+}
 
-private data class Control(val cargando: Boolean = true, val refrescando: Boolean = false, val grupo: String = "todo", val error: String? = null)
+private data class Control(
+    val cargando: Boolean = true, val refrescando: Boolean = false, val grupo: String = "todo", val error: String? = null,
+    val lavando: Boolean = false,
+)
 
 class ArmarioViewModel(private val repo: RepositorioArmario, private val correo: () -> String?) : ViewModel() {
 
@@ -43,7 +50,8 @@ class ArmarioViewModel(private val repo: RepositorioArmario, private val correo:
             refrescando = c.refrescando,
             grupo = c.grupo,
             todas = a.prendas,
-            visibles = ReglasArmario.filtrar(a.prendas, c.grupo),
+            visibles = if (c.grupo == FILTRO_LAVANDERIA) a.prendas.filter { it.estado == "lavanderia" } else ReglasArmario.filtrar(a.prendas, c.grupo),
+            lavando = c.lavando,
             urls = a.urls,
             subtitulo = if (c.cargando && a.prendas.isEmpty()) "Cargando…" else ReglasArmario.subtitulo(a.apodo, a.prendas.size, correo()),
             error = c.error,
@@ -53,6 +61,21 @@ class ArmarioViewModel(private val repo: RepositorioArmario, private val correo:
     init { cargar(refrescando = false) }
 
     fun elegirGrupo(grupo: String) = control.update { it.copy(grupo = grupo) }
+
+    /** "Ya lavé todo": las elegidas vuelven a estar disponibles. */
+    fun yaLaveTodo(ids: Set<String>) {
+        control.update { it.copy(lavando = true, error = null) }
+        viewModelScope.launch {
+            val error = try {
+                repo.cambiarEstado(ids, "disponible"); null
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                "No pude actualizar tus prendas: ${traducir(e)}"
+            }
+            control.update { it.copy(lavando = false, error = error, grupo = if (error == null) "todo" else it.grupo) }
+        }
+    }
 
     /** También renueva las URLs firmadas (vencen en 1 hora). */
     fun refrescar() = cargar(refrescando = true)
@@ -72,6 +95,7 @@ class ArmarioViewModel(private val repo: RepositorioArmario, private val correo:
     }
 
     companion object {
+        const val FILTRO_LAVANDERIA = "lavanderia"
         val Fabrica = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ArmarioApp).contenedor

@@ -15,6 +15,7 @@ import com.vbecerra.armarioia.datos.Ocasion
 import com.vbecerra.armarioia.datos.PreferenciasFoto
 import com.vbecerra.armarioia.datos.ProcesadorFotos
 import com.vbecerra.armarioia.datos.ReglasArmario
+import com.vbecerra.armarioia.datos.ReglasCompra
 import com.vbecerra.armarioia.datos.RepositorioArmario
 import com.vbecerra.armarioia.datos.ResultadoMejora
 import com.vbecerra.armarioia.datos.ServicioIA
@@ -62,6 +63,10 @@ data class EstadoPrenda(
     val ocasionIds: Set<Int> = emptySet(),
     val estado: String = "disponible",
     val notas: String = "",
+    // Fase 12: compra (opcional)
+    val precio: String = "",
+    val fechaCompra: String? = null,
+    val vecesUsada: Int = 0,
     // foto guardada
     val fotoPath: String? = null,
     val fotoUrl: String? = null,
@@ -156,9 +161,18 @@ class PrendaViewModel(
                             aptaLluvia = p.aptaLluvia, favorita = p.favorita,
                             ocasionIds = p.ocasiones.mapNotNull { porNombre[it] }.toSet(),
                             estado = p.estado, notas = p.notas.orEmpty(),
+                            precio = p.precio?.toString().orEmpty(), fechaCompra = p.fechaCompra, vecesUsada = p.vecesUsada,
                             fotoPath = p.fotoPath, fotoUrl = p.fotoPath?.let { repo.armario.value.urls[it] },
                         )
                     }
+                }
+                // "La compré: agregarla" desde ¿Me lo compro?: foto y datos ya listos, sin volver a llamar a la IA.
+                if (prendaId == null) repo.tomarBorrador()?.let { b ->
+                    _estado.update {
+                        ReglasIA.aplicar(it.copy(fotoOriginal = FotoNueva(b.jpeg), usarMejorada = false), b.sugerencia)
+                            .copy(estadoIA = ReglasIA.textoListo(b.sugerencia), iaOk = true)
+                    }
+                    if (_estado.value.autoMejorar) mejorarFotoLocal()
                 }
             } catch (c: CancellationException) {
                 throw c
@@ -207,6 +221,8 @@ class PrendaViewModel(
     fun alternarOcasion(id: Int) = cambiar { it.copy(ocasionIds = if (id in it.ocasionIds) it.ocasionIds - id else it.ocasionIds + id) }
     fun estadoPrenda(v: String) = cambiar { it.copy(estado = v) }
     fun notas(v: String) = cambiar { it.copy(notas = v.take(300)) }
+    fun precio(v: String) = cambiar { it.copy(precio = ReglasCompra.limpiarPrecio(v)) }
+    fun fechaCompra(v: String?) = cambiar { it.copy(fechaCompra = v) }
 
     fun cambiarAutoMejorar(v: Boolean) {
         _estado.update { it.copy(autoMejorar = v) }
@@ -350,6 +366,8 @@ class PrendaViewModel(
         if (e.ocupado || e.cargando) return
         if (e.trabajandoFoto) return _estado.update { it.copy(aviso = "Espera a que termine de preparar la foto.") }
         ReglasArmario.validar(e.nombre, e.categoriaId, e.colores)?.let { msg -> return _estado.update { it.copy(aviso = msg) } }
+        ReglasCompra.validarFechaCompra(e.fechaCompra, java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")))
+            ?.let { msg -> return _estado.update { it.copy(aviso = msg) } }
 
         _estado.update { it.copy(guardando = true, aviso = null) }
         viewModelScope.launch {
@@ -361,6 +379,7 @@ class PrendaViewModel(
                         estampado = e.estampado, material = e.material.trim().ifEmpty { null },
                         formalidad = e.formalidad, calidez = e.calidez, aptaLluvia = e.aptaLluvia, favorita = e.favorita,
                         estado = e.estado, notas = e.notas.trim().ifEmpty { null }, ocasionIds = e.ocasionIds,
+                        precio = ReglasCompra.leerPrecio(e.precio), fechaCompra = e.fechaCompra,
                     ),
                     fotoJpeg = e.fotoParaGuardar,
                 )

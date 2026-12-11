@@ -43,6 +43,11 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
     val armario: StateFlow<Armario> = _armario.asStateFlow()
 
     private var categorias: List<Categoria>? = null
+
+    /** "La compré: agregarla" (Fase 13): foto y datos para abrir Agregar prenda ya lleno. Se usa una sola vez. */
+    private var borrador: BorradorPrenda? = null
+    fun dejarBorrador(b: BorradorPrenda) { borrador = b }
+    fun tomarBorrador(): BorradorPrenda? = borrador.also { borrador = null }
     private var ocasiones: List<Ocasion>? = null
 
     suspend fun categorias(): List<Categoria> = categorias ?: supabase.from("categorias")
@@ -136,6 +141,8 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
                 put("apta_lluvia", datos.aptaLluvia)
                 put("favorita", datos.favorita)
                 put("notas", datos.notas)
+                put("precio", datos.precio)
+                put("fecha_compra", datos.fechaCompra)
                 if (rutaNueva != null) put("foto_path", rutaNueva)
                 if (id != null) put("estado", datos.estado) else put("id", prendaId)
             }
@@ -162,6 +169,41 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
         }
     }
 
+    /**
+     * Cambia el estado de varias prendas de una vez (Fase 14: "¿Algo va para lavar?" y "Ya lavé todo").
+     * Las sugerencias ya dejan fuera lo que no está disponible, así que no proponen ropa sucia.
+     */
+    suspend fun cambiarEstado(ids: Collection<String>, estado: String) {
+        require(estado in setOf("disponible", "lavanderia", "prestada", "archivada"))
+        if (ids.isEmpty()) return
+        supabase.from("prendas").update(buildJsonObject { put("estado", estado) }) { filter { isIn("id", ids.toList()) } }
+        runCatching { recargar() }
+    }
+
+    /**
+     * Fase 18: "¿Las sueltas?": archivar con motivo (donada, vendida, regalada, otro).
+     * El trigger `marcar_cambio_estado` en la base pone `archivada_en = hoy`.
+     */
+    suspend fun soltarPrenda(id: String, motivo: String) {
+        require(motivo in setOf("donada", "vendida", "regalada", "otro"))
+        supabase.from("prendas").update(buildJsonObject {
+            put("estado", "archivada")
+            put("motivo_archivo", motivo)
+        }) { filter { eq("id", id) } }
+        runCatching { recargar() }
+    }
+
+    /**
+     * Fase 18: "Me la quedo": no se vuelve a sugerir para soltar durante [dias] días (90 por defecto).
+     */
+    suspend fun quedarsePrenda(id: String, dias: Int = 90) {
+        val revisar = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")).plusDays(dias.toLong()).toString()
+        supabase.from("prendas").update(buildJsonObject {
+            put("revisar_despues", revisar)
+        }) { filter { eq("id", id) } }
+        runCatching { recargar() }
+    }
+
     /** Borra la prenda y su foto (eliminar() en docs/armario.js). */
     suspend fun eliminar(id: String) {
         val foto = prenda(id)?.fotoPath
@@ -173,6 +215,7 @@ class RepositorioArmario(private val supabase: SupabaseClient) {
     /** Al cerrar sesión: que la próxima cuenta no vea nada de esta. */
     fun limpiar() {
         _armario.value = Armario()
+        borrador = null
         categorias = null
         ocasiones = null
     }

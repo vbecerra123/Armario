@@ -7,6 +7,10 @@
 //       → { notas: string[], pregunta_ia: string }  (análisis con reglas y la pregunta para "Lo que dice la IA")
 //   { accion: 'estilo' }
 //       → { texto }  ("Lo que he aprendido de tu estilo", como describirEstilo en la web)
+//   { accion: 'comprar', candidata: { categoria, grupo?, colores, estampado?, formalidad?, calidez?, apta_lluvia?, nombre? } }
+//       → { combina_con, posibles, mejores, parecidas, veredicto, razones }  ("¿Me lo compro?", _shared/compras.ts)
+//   { accion: 'huecos' }
+//       → { huecos: [{ id, titulo, motivo, sugerencia, modelo, desbloquea }] }  (lo que le falta al armario, _shared/huecos.ts)
 //   error: { error, codigo }
 //
 // Exige sesión (withSupabase auth 'user'): todas las consultas usan el token de la persona, así que RLS aplica.
@@ -15,6 +19,8 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { withSupabase } from '@supabase/server'
 
 import { analizar, ordenar, preguntaOpinion } from '../_shared/armar.ts'
+import { evaluarCompra, type Candidata } from '../_shared/compras.ts'
+import { huecos } from '../_shared/huecos.ts'
 import { pronostico, type Clima } from '../_shared/clima.ts'
 import { cargarEstilo, describirEstilo } from '../_shared/estilo.ts'
 import type { Prenda } from '../_shared/motor.ts'
@@ -31,6 +37,7 @@ const esFecha = (f: unknown): f is string =>
   typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(`${f}T12:00:00Z`))
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const GRUPOS = new Set(['superior', 'inferior', 'completo', 'abrigo', 'calzado', 'accesorio'])
+const GRUPOS_TODOS = new Set([...GRUPOS, 'pijama', 'deporte'])
 const COLUMNAS = 'id, nombre, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, favorita, estado, veces_usada, ultimo_uso, foto_path, ocasiones'
 
 /** "hoy" o "el martes, 8 dic" (nombreDia en docs/armar.js). */
@@ -79,6 +86,37 @@ Deno.serve(withSupabase({ auth: 'user' }, async (req, { supabase, userClaims }) 
 
     if (accion === 'estilo') return responder({ texto: describirEstilo(estilo) })
 
+    if (accion === 'comprar' || accion === 'huecos') {
+      // Todo lo que no está archivado (una prenda en la lavandería también cuenta como "ya la tienes").
+      const todo = await supabase.from('v_prendas').select(COLUMNAS).neq('estado', 'archivada')
+      if (todo.error) throw new ErrorPedido(500, 'armario', 'No pude leer tu armario.')
+      const armario = todo.data as Prenda[]
+      if (accion === 'huecos') return responder({ huecos: huecos(armario) })
+
+      const c = b.candidata
+      if (!c || typeof c !== 'object') throw new ErrorPedido(400, 'sin_candidata', 'Falta la prenda que quieres comprar.')
+      const categoria = String(c.categoria ?? '').trim().slice(0, 60)
+      if (!categoria) throw new ErrorPedido(400, 'sin_categoria', 'Falta el tipo de prenda.')
+      let grupo = typeof c.grupo === 'string' && GRUPOS_TODOS.has(c.grupo) ? c.grupo : null
+      if (!grupo) {
+        const cat = await supabase.from('categorias').select('grupo').ilike('nombre', categoria).limit(1).maybeSingle()
+        grupo = cat.data?.grupo ?? null
+      }
+      if (!grupo) throw new ErrorPedido(400, 'grupo_invalido', 'No reconozco ese tipo de prenda.')
+      const num = (v: unknown, def: number) => (typeof v === 'number' && Number.isFinite(v) ? v : def)
+      const candidata: Candidata = {
+        nombre: typeof c.nombre === 'string' ? c.nombre.slice(0, 120) : undefined,
+        categoria,
+        grupo: grupo as Candidata['grupo'],
+        colores: Array.isArray(c.colores) ? c.colores.filter((x: unknown) => typeof x === 'string').slice(0, 6) : [],
+        estampado: typeof c.estampado === 'string' ? c.estampado.slice(0, 40) : 'liso',
+        formalidad: num(c.formalidad, 2),
+        calidez: num(c.calidez, 3),
+        apta_lluvia: c.apta_lluvia === true,
+      }
+      return responder(evaluarCompra(armario, candidata, { coloresEvitar }))
+    }
+
     if (accion === 'paso') {
       const grupo = String(b.grupo ?? '')
       if (!GRUPOS.has(grupo)) throw new ErrorPedido(400, 'grupo_invalido', 'Grupo desconocido.')
@@ -107,7 +145,7 @@ Deno.serve(withSupabase({ auth: 'user' }, async (req, { supabase, userClaims }) 
       })
     }
 
-    throw new ErrorPedido(400, 'accion_invalida', 'Acción desconocida (usa paso, analisis o estilo).')
+    throw new ErrorPedido(400, 'accion_invalida', 'Acción desconocida (usa paso, analisis, estilo, comprar o huecos).')
   } catch (e) {
     if (e instanceof ErrorPedido) return responder({ error: e.message, codigo: e.codigo }, e.estado)
     console.error('armar', e)

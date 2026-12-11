@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import com.vbecerra.armarioia.ui.componentes.BotonCompartir
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,6 +52,8 @@ fun VistaPinta(
     vistaUrlInicial: String?,
     asegurarOutfit: suspend () -> String,
     alGenerar: (ruta: String, url: String) -> Unit = { _, _ -> },
+    /** Nombre de la pinta para la imagen que se comparte (Fase 15). */
+    titulo: String = "Mi pinta",
 ) {
     if (piezas.size < 2) return
     val contenedor = (LocalContext.current.applicationContext as ArmarioApp).contenedor
@@ -99,6 +102,7 @@ fun VistaPinta(
                 },
             ) { Text(if (url != null) "Generar otra vez" else "Ver cómo se ve junta") }
             if (generando) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            BotonCompartir(titulo, piezas.map { PiezaPinta(it.grupo, it.nombre, it.colores, it.fotoPath) }, urls, url)
         }
         if (generando) Text("La IA está juntando tu pinta… (unos 20 segundos)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

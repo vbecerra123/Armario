@@ -65,7 +65,14 @@ import kotlinx.coroutines.launch
 /** Ajustes (docs/ajustes.html): las mismas tarjetas que la web. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: Modifier = Modifier, vm: AjustesViewModel = viewModel(factory = AjustesViewModel.Fabrica)) {
+fun PantallaAjustes(
+    onAsistente: () -> Unit,
+    onHistorial: () -> Unit,
+    modifier: Modifier = Modifier,
+    onViajes: () -> Unit = {},
+    onRetos: () -> Unit = {},
+    vm: AjustesViewModel = viewModel(factory = AjustesViewModel.Fabrica),
+) {
     val e by vm.estado.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -180,6 +187,7 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
             TarjetaAvisos(
                 manana = e.avisoManana, hora = e.horaAviso, noche = e.avisoNoche,
                 onManana = { vm.avisoManana(it) }, onHora = { h, m -> vm.horaAviso(h, m) }, onNoche = { vm.avisoNoche(it) },
+                lavanderia = e.avisoLavanderia, onLavanderia = { vm.avisoLavanderia(it) },
             )
         }
         // Google Calendar
@@ -270,6 +278,8 @@ fun PantallaAjustes(onAsistente: () -> Unit, onHistorial: () -> Unit, modifier: 
                 Dato("Outfits usados", e.resumen?.usos?.toString() ?: "–")
                 Dato("Favoritas", e.resumen?.favoritas?.toString() ?: "–")
                 OutlinedButton(onHistorial, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Ver mi historial") }
+                OutlinedButton(onViajes, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Mis viajes y maletas") }
+                OutlinedButton(onRetos, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Mis retos y rachas") }
                 OutlinedButton({ guardarArchivo.launch("armario-${java.time.LocalDate.now()}.json") }, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                     Text("Descargar mis datos (JSON)")
                 }

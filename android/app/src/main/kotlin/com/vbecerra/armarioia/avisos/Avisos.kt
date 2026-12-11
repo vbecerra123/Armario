@@ -29,6 +29,7 @@ import com.vbecerra.armarioia.ArmarioApp
 import com.vbecerra.armarioia.MainActivity
 import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.ReglasAviso
+import com.vbecerra.armarioia.ui.componentes.ReglasLavanderia
 import com.vbecerra.armarioia.ui.widget.ReceptorWidgetHoy
 import com.vbecerra.armarioia.ui.widget.WidgetHoy
 import java.io.IOException
@@ -45,6 +46,8 @@ object Avisos {
     const val CANAL = "pinta_del_dia"
     private const val ID_MANANA = 1001
     private const val ID_NOCHE = 1002
+    const val ID_LAVANDERIA = 1003
+    private const val TRABAJO_LAVANDERIA = "aviso-lavanderia"
 
     private const val TRABAJO_MANANA = "aviso-manana"
     private const val TRABAJO_NOCHE = "aviso-noche"
@@ -69,9 +72,19 @@ object Avisos {
     }
 
     /** Programa (o cancela) los avisos según Ajustes. Se llama al abrir la app y al cambiar los ajustes. */
-    fun programar(contexto: Context, manana: Boolean, hora: LocalTime, noche: Boolean) {
+    fun programar(contexto: Context, manana: Boolean, hora: LocalTime, noche: Boolean, lavanderia: Boolean = false) {
         val wm = WorkManager.getInstance(contexto)
         val ahora = LocalDateTime.now()
+        if (lavanderia) {
+            val pedido = PeriodicWorkRequestBuilder<TrabajoDia>(7, TimeUnit.DAYS)
+                .setInitialDelay(ReglasAviso.retrasoSemanal(ahora, java.time.DayOfWeek.SATURDAY, LocalTime.of(10, 0)).toMinutes(), TimeUnit.MINUTES)
+                .setConstraints(conRed)
+                .setInputData(workDataOf(TrabajoDia.TIPO to TrabajoDia.LAVANDERIA))
+                .build()
+            wm.enqueueUniquePeriodicWork(TRABAJO_LAVANDERIA, ExistingPeriodicWorkPolicy.UPDATE, pedido)
+        } else {
+            wm.cancelUniqueWork(TRABAJO_LAVANDERIA)
+        }
         if (manana) {
             val pedido = PeriodicWorkRequestBuilder<TrabajoDia>(24, TimeUnit.HOURS)
                 .setInitialDelay(ReglasAviso.retraso(ahora, hora).toMinutes(), TimeUnit.MINUTES)
@@ -128,10 +141,15 @@ object Avisos {
 
     // El permiso se revisa con permitidas(), que lint no reconoce.
     @SuppressLint("MissingPermission")
-    fun notificar(contexto: Context, manana: Boolean, titulo: String, texto: String) {
+    fun notificar(contexto: Context, manana: Boolean, titulo: String, texto: String) =
+        notificar(contexto, if (manana) ID_MANANA else ID_NOCHE, titulo, texto)
+
+    // El permiso se revisa con permitidas(), que lint no reconoce.
+    @SuppressLint("MissingPermission")
+    fun notificar(contexto: Context, id: Int, titulo: String, texto: String) {
         if (!permitidas(contexto)) return
         val abrir = PendingIntent.getActivity(
-            contexto, if (manana) ID_MANANA else ID_NOCHE,
+            contexto, id,
             Intent(contexto, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -145,7 +163,7 @@ object Avisos {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
         try {
-            NotificationManagerCompat.from(contexto).notify(if (manana) ID_MANANA else ID_NOCHE, aviso)
+            NotificationManagerCompat.from(contexto).notify(id, aviso)
         } catch (e: SecurityException) {
             // El permiso se quitó justo ahora: no hay nada que mostrar.
         }
@@ -160,6 +178,16 @@ class TrabajoDia(contexto: Context, parametros: WorkerParameters) : CoroutineWor
         val c = app.contenedor
         val prueba = inputData.getBoolean(PRUEBA, false)
         return when (inputData.getString(TIPO)) {
+            LAVANDERIA -> {
+                if (!c.preferencias.avisoLavanderia.first() || !c.resumenDia.conSesion()) return Result.success()
+                runCatching { c.armario.recargar() }.onFailure { return if (runAttemptCount < 3) Result.retry() else Result.success() }
+                val hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota"))
+                val viejas = c.armario.armario.value.prendas.filter {
+                    it.estado == "lavanderia" && (ReglasLavanderia.diasEnLavanderia(it.estadoDesde, hoy) ?: 0) >= 5
+                }
+                ReglasAviso.avisoLavanderia(viejas.map { it.nombre })?.let { (titulo, texto) -> Avisos.notificar(app, Avisos.ID_LAVANDERIA, titulo, texto) }
+                Result.success()
+            }
             NOCHE -> {
                 if (!c.preferencias.avisoNoche.first() || !c.resumenDia.conSesion()) return Result.success()
                 val hay = c.resumenDia.hayPintaManana() ?: return Result.success()
@@ -197,5 +225,6 @@ class TrabajoDia(contexto: Context, parametros: WorkerParameters) : CoroutineWor
         const val WIDGET = "widget"
         const val MANANA = "manana"
         const val NOCHE = "noche"
+        const val LAVANDERIA = "lavanderia"
     }
 }

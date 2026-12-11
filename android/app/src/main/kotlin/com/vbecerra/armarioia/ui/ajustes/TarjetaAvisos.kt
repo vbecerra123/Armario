@@ -52,6 +52,8 @@ fun TarjetaAvisos(
     onManana: (Boolean) -> Unit,
     onHora: (Int, Int) -> Unit,
     onNoche: (Boolean) -> Unit,
+    lavanderia: Boolean = false,
+    onLavanderia: (Boolean) -> Unit = {},
 ) {
     val contexto = LocalContext.current
     var aviso by remember { mutableStateOf<String?>(null) }
@@ -102,6 +104,11 @@ fun TarjetaAvisos(
             "A las 8 p. m., solo si no tienes nada planeado para el día siguiente.",
             noche,
         ) { v -> if (v) conPermiso { onNoche(true) } else onNoche(false) }
+        Interruptor(
+            "Recordarme la lavandería",
+            "Los sábados a las 10 a. m., solo si tienes prendas en la lavandería hace 5 días o más.",
+            lavanderia,
+        ) { v -> if (v) conPermiso { onLavanderia(true) } else onLavanderia(false) }
         TextButton({
             conPermiso {
                 Avisos.probarAviso(contexto)

@@ -18,7 +18,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.vbecerra.armarioia.ui.componentes.HojaLavanderia
+import com.vbecerra.armarioia.ui.componentes.PrendaLavar
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -49,11 +56,38 @@ fun PantallaArmario(
     onAgregar: () -> Unit,
     onEditar: (Prenda) -> Unit,
     modifier: Modifier = Modifier,
+    onEstadisticas: () -> Unit = {},
+    onMeLoCompro: () -> Unit = {},
+    onDeseos: () -> Unit = {},
     vm: ArmarioViewModel = viewModel(factory = ArmarioViewModel.Fabrica),
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
-    ContenidoArmario(estado, vm::elegirGrupo, vm::refrescar, onAgregar, onEditar, modifier)
+    var verLavado by rememberSaveable { mutableStateOf(false) }
+    ContenidoArmario(
+        estado, vm::elegirGrupo, vm::refrescar, onAgregar, onEditar, modifier,
+        accesos = Accesos(onEstadisticas, onMeLoCompro, onDeseos, onYaLave = { verLavado = true }),
+    )
+    if (verLavado && estado.enLavanderia.isNotEmpty()) {
+        val prendas = estado.enLavanderia.map { PrendaLavar(it.id, it.nombre, it.grupo) }
+        HojaLavanderia(
+            titulo = "Ya lavé todo",
+            texto = "Las que marques vuelven a estar disponibles para tus sugerencias.",
+            boton = "Volver a disponibles",
+            prendas = prendas,
+            marcadas = prendas.map { it.id }.toSet(),
+            onListo = { vm.yaLaveTodo(it); verLavado = false },
+            onCerrar = { verLavado = false },
+        )
+    }
 }
+
+/** Accesos de la parte de arriba del armario (Fases 12 a 14). */
+class Accesos(
+    val estadisticas: () -> Unit = {},
+    val meLoCompro: () -> Unit = {},
+    val deseos: () -> Unit = {},
+    val onYaLave: () -> Unit = {},
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +98,7 @@ fun ContenidoArmario(
     onAgregar: () -> Unit,
     onEditar: (Prenda) -> Unit,
     modifier: Modifier = Modifier,
+    accesos: Accesos = Accesos(),
 ) {
     Box(modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = estado.refrescando, onRefresh = onRefrescar, modifier = Modifier.fillMaxSize()) {
@@ -80,7 +115,21 @@ fun ContenidoArmario(
                         Text(estado.subtitulo, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { Filtros(estado.grupo, onGrupo) }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { AssistChip(onClick = accesos.estadisticas, label = { Text("Tu armario en números") }, shape = MaterialTheme.shapes.extraLarge) }
+                        item { AssistChip(onClick = accesos.meLoCompro, label = { Text("¿Me lo compro?") }, shape = MaterialTheme.shapes.extraLarge) }
+                        item { AssistChip(onClick = accesos.deseos, label = { Text("Lista de deseos") }, shape = MaterialTheme.shapes.extraLarge) }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { Filtros(estado.grupo, estado.enLavanderia.size, onGrupo) }
+                if (estado.grupo == ArmarioViewModel.FILTRO_LAVANDERIA && estado.enLavanderia.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        OutlinedButton(accesos.onYaLave, enabled = !estado.lavando, shape = MaterialTheme.shapes.small) {
+                            Text(if (estado.lavando) "Actualizando…" else "Ya lavé todo")
+                        }
+                    }
+                }
                 estado.error?.let { error ->
                     item(span = { GridItemSpan(maxLineSpan) }) { Text(error, color = MaterialTheme.colorScheme.error) }
                 }
@@ -113,9 +162,10 @@ fun ContenidoArmario(
 }
 
 @Composable
-private fun Filtros(grupo: String, onGrupo: (String) -> Unit) {
+private fun Filtros(grupo: String, enLavanderia: Int, onGrupo: (String) -> Unit) {
+    val opciones = Catalogos.GRUPOS + if (enLavanderia > 0) listOf(ArmarioViewModel.FILTRO_LAVANDERIA to "En lavandería ($enLavanderia)") else emptyList()
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(Catalogos.GRUPOS) { (valor, texto) ->
+        items(opciones) { (valor, texto) ->
             FilterChip(
                 selected = valor == grupo,
                 onClick = { onGrupo(valor) },
