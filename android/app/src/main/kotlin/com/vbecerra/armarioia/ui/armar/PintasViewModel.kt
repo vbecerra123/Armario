@@ -93,9 +93,11 @@ class PintasViewModel(private val repo: RepositorioPintas, paraFecha: String?) :
     }
 
     fun ponerHoy(p: Pinta) = accion(p) {
-        repo.ponerHoy(p.id)
-        cambiar(p.id) { it.copy(usos = it.usos + FechaUso(hoy)) }
-        _estado.update { it.copy(mensaje = "¡Listo! Quedó en tu historial. Que te vaya bien hoy.", mensajeOk = true) }
+        // Si ya la habías registrado hoy (en Hoy o en el calendario), no se cuenta dos veces.
+        val nueva = repo.ponerHoy(p.id)
+        cambiar(p.id) { if (it.usos.any { u -> u.fecha == hoy }) it else it.copy(usos = it.usos + FechaUso(hoy)) }
+        val texto = if (nueva) "¡Listo! Quedó en tu historial. Que te vaya bien hoy." else "Ya la tenías registrada hoy."
+        _estado.update { it.copy(mensaje = texto, mensajeOk = true) }
     }
 
     fun pedirRenombrar(p: Pinta?) = _estado.update { it.copy(renombrando = p) }

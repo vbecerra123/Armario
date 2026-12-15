@@ -7,6 +7,10 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Dirección de la web: allí se pone la nueva contraseña y se confirma el correo (la app no usa enlaces profundos). */
 const val URL_WEB = "https://vbecerra123.github.io/Armario/"
@@ -29,8 +33,17 @@ class Contenedor(contexto: android.content.Context) {
 
     private val app = contexto.applicationContext
 
-    /** Cambió "lo de hoy" (pinta puesta, planeada o quitada): el widget se refresca. */
-    private val alCambiarHoy: () -> Unit = { Avisos.actualizarWidget(app) }
+    /**
+     * Cuántas veces cambió "lo de hoy" (pinta puesta, planeada o quitada) en esta sesión, desde cualquier
+     * pantalla. Hoy y Calendario lo comparan al volver a verse para recargarse; el widget se refresca al momento.
+     */
+    private val _cambiosHoy = MutableStateFlow(0)
+    val cambiosHoy: StateFlow<Int> = _cambiosHoy.asStateFlow()
+
+    private val alCambiarHoy: () -> Unit = {
+        _cambiosHoy.update { it + 1 }
+        Avisos.actualizarWidget(app)
+    }
 
     val armario = RepositorioArmario(supabase)
 

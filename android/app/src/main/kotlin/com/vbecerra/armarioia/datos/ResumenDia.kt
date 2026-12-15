@@ -24,13 +24,17 @@ data class ResumenDia(
     val conSesion: Boolean = true,
     val clima: Clima? = null,
     val consejo: String? = null,
-    /** Nombre de la pinta planeada para hoy (la primera, si hay varias). */
+    /** Nombre de la pinta de hoy: la última que te pusiste o, si aún no, la primera planeada. */
     val pinta: String? = null,
     val prendas: List<String> = emptyList(),
+    /** Ya te la pusiste (quedó registrada en `usos`). */
     val puesta: Boolean = false,
-    /** Cuántas pintas planeadas más hay para hoy, aparte de la que se muestra. */
+    /** Cuántas pintas más hay hoy (planeadas o puestas), aparte de la que se muestra. */
     val otras: Int = 0,
 )
+
+/** La pinta que muestran el widget y el aviso de la mañana. */
+data class PintaDelWidget(val nombre: String, val outfit: OutfitPlaneado, val puesta: Boolean, val otras: Int)
 
 /** Textos y horas del widget y los avisos (lógica pura, probada con pruebas unitarias). */
 object ReglasAviso {
@@ -77,12 +81,31 @@ object ReglasAviso {
         return if (resto > 0) "$texto (+$resto)" else texto
     }
 
+    /**
+     * Qué pinta muestra el widget: si ya registraste una hoy, la última que te pusiste ("✓ Puesta");
+     * si no, la primera planeada. Antes solo miraba las planeadas: lo que te ponías desde Armar o
+     * Mis pintas no salía, y con dos planeadas mostraba la que NO te pusiste.
+     */
+    fun pintaDelWidget(lo: LoDeHoy): PintaDelWidget? {
+        val puesta = lo.puestas.lastOrNull { it.outfits != null }?.outfits
+        val outfit = puesta ?: lo.planeadas.firstOrNull { it.outfits != null }?.outfits ?: return null
+        val momento = lo.planeadas.firstOrNull { it.outfits?.id == outfit.id }?.momento?.takeIf { it.isNotBlank() }
+        val todas = (lo.planeadas.mapNotNull { it.outfits?.id } + lo.puestas.mapNotNull { it.outfits?.id }).toSet()
+        return PintaDelWidget(
+            nombre = (momento ?: outfit.nombre).ifBlank { "Tu pinta" },
+            outfit = outfit,
+            puesta = puesta != null,
+            otras = (todas.size - 1).coerceAtLeast(0),
+        )
+    }
+
     /** Título y texto del aviso de la mañana. */
     fun avisoManana(r: ResumenDia): Pair<String, String> {
         val clima = r.clima?.let { "${it.ciudad.substringBefore(',')}: ${climaCorto(it)}." }
         return if (r.pinta != null) {
             val prendas = listaPrendas(r.prendas)
-            "Tu pinta lista para hoy" to listOfNotNull(clima, if (prendas.isBlank()) r.pinta else "${r.pinta}: $prendas.").joinToString(" ")
+            val titulo = if (r.puesta) "Ya registraste tu pinta de hoy" else "Tu pinta lista para hoy"
+            titulo to listOfNotNull(clima, if (prendas.isBlank()) r.pinta else "${r.pinta}: $prendas.").joinToString(" ")
         } else {
             "¿Qué te pones hoy?" to listOfNotNull(clima, r.consejo, "Toca para ver sugerencias.").joinToString(" ")
         }
@@ -99,7 +122,7 @@ object ReglasAviso {
 
 /**
  * Arma el resumen del día con la sesión guardada en el teléfono y lo deja en `files/widget/`.
- * Usa `sugerir` con `solo_clima` (no escribe en la base) y las pintas planeadas de hoy.
+ * Usa `sugerir` con `solo_clima` (no escribe en la base) y lo de hoy: lo planeado y lo que ya te pusiste.
  */
 class ServicioResumenDia(
     contexto: Context,
@@ -111,7 +134,7 @@ class ServicioResumenDia(
     private val archivo get() = File(carpeta, "resumen.json")
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Miniatura de la pinta planeada (JPEG pequeño), o un archivo que no existe si no hay. */
+    /** Miniatura de la pinta de hoy (JPEG pequeño), o un archivo que no existe si no hay. */
     val foto: File get() = File(carpeta, "pinta.jpg")
 
     fun leer(): ResumenDia? = runCatching { json.decodeFromString(ResumenDia.serializer(), archivo.readText()) }.getOrNull()
@@ -141,13 +164,11 @@ class ServicioResumenDia(
             return ResumenDia(fecha = fecha, conSesion = false).also(::guardar)
         }
         val clima = intentar { hoy.clima(null, null) }
-        val planeadas = intentar { hoy.planeadasDeHoy() }
-        if (clima == null && planeadas == null) throw IOException("Sin conexión para actualizar el resumen del día.")
+        val loDeHoy = intentar { hoy.loDeHoy() }
+        if (clima == null && loDeHoy == null) throw IOException("Sin conexión para actualizar el resumen del día.")
 
-        val pintas = planeadas?.first.orEmpty().filter { it.outfits != null }
-        val puestas = planeadas?.second.orEmpty()
-        val elegida = pintas.firstOrNull { it.outfits!!.id !in puestas } ?: pintas.firstOrNull()
-        val outfit = elegida?.outfits
+        val elegida = loDeHoy?.let { ReglasAviso.pintaDelWidget(it) }
+        val outfit = elegida?.outfit
         val ordenCapa = mapOf("base" to 0, "abrigo" to 1, "calzado" to 2, "accesorio" to 3)
         val prendas = outfit?.prendas.orEmpty().filter { it.prendas != null }.sortedBy { ordenCapa[it.capa] ?: 9 }.map { it.prendas!! }
 
@@ -162,15 +183,14 @@ class ServicioResumenDia(
         } == true
         if (!guardoFoto) foto.delete()
 
-        val nombre = elegida?.let { (it.momento ?: outfit?.nombre).orEmpty().ifBlank { "Tu pinta" } }
         val resumen = ResumenDia(
             fecha = fecha,
             clima = clima,
             consejo = clima?.let { ReglasHoy.consejo(it) },
-            pinta = nombre,
+            pinta = elegida?.nombre,
             prendas = prendas.map { it.nombre },
-            puesta = outfit != null && outfit.id in puestas,
-            otras = (pintas.size - 1).coerceAtLeast(0),
+            puesta = elegida?.puesta == true,
+            otras = elegida?.otras ?: 0,
         )
         guardar(resumen)
         return resumen

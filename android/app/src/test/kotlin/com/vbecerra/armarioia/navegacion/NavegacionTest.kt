@@ -30,4 +30,10 @@ class NavegacionTest {
         assertEquals(Seccion.ARMAR, Navegacion.seccionActual(listOf(Hoy, Armar(elegirPara = "2026-12-09", pestana = 1))))
         assertEquals(Seccion.AJUSTES, Navegacion.seccionActual(listOf(Hoy, Ajustes, Historial)))
     }
+
+    @Test
+    fun `lo que se abre desde Mas marca la pestaña de abajo, no Ajustes`() {
+        assertEquals(Seccion.HOY, Navegacion.seccionActual(listOf(Hoy, Mas, Historial)))
+        assertEquals(Seccion.CALENDARIO, Navegacion.seccionActual(listOf(Hoy, Calendario(), Mas, Historial)))
+    }
 }

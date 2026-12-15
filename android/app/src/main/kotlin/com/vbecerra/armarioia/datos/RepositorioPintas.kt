@@ -147,10 +147,8 @@ class RepositorioPintas(
         return id
     }
 
-    suspend fun ponerHoy(outfitId: String) {
-        supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy()) })
-        alCambiarHoy()
-    }
+    /** "Me la pongo hoy". False si esa pinta ya estaba registrada hoy (no se cuenta dos veces). */
+    suspend fun ponerHoy(outfitId: String): Boolean = supabase.registrarPuestaHoy(outfitId).also { alCambiarHoy() }
 
     suspend fun favorita(outfitId: String, valor: Boolean) {
         supabase.from("outfits").update(buildJsonObject { put("favorito", valor) }) { filter { eq("id", outfitId) } }

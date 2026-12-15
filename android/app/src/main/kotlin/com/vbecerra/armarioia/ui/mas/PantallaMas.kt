@@ -6,14 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,23 +68,20 @@ fun PantallaMas(
 
 @Composable
 private fun ContenidoMas(grupos: List<GrupoMas>, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Column {
-                Text("Más", style = MaterialTheme.typography.headlineMedium)
-                Text("Herramientas y datos de tu armario, todo en un solo lugar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Más", style = MaterialTheme.typography.headlineMedium)
+        Text("Herramientas y datos de tu armario, todo en un solo lugar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         grupos.forEach { grupo ->
-            item {
-                Text(
-                    grupo.titulo,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                )
-            }
-            items(grupo.items) { FilaMas(it) }
+            Text(
+                grupo.titulo,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+            )
+            grupo.items.forEach { FilaMas(it) }
         }
     }
 }

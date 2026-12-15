@@ -11,6 +11,7 @@ import com.vbecerra.armarioia.datos.Clima
 import com.vbecerra.armarioia.datos.CoordenadasActuales
 import com.vbecerra.armarioia.datos.PedidoDia
 import com.vbecerra.armarioia.datos.PintaPlaneada
+import com.vbecerra.armarioia.datos.PintaPuesta
 import com.vbecerra.armarioia.datos.Prenda
 import com.vbecerra.armarioia.ui.componentes.PrendaLavar
 import com.vbecerra.armarioia.datos.Preferencias
@@ -23,6 +24,7 @@ import com.vbecerra.armarioia.datos.traducir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,9 +39,12 @@ data class EstadoHoy(
     val cargandoClima: Boolean = true,
     val errorClima: String? = null,
     val ubicacionActual: CoordenadasActuales? = null,
-    // pinta planeada en el calendario
+    // lo de hoy: pintas planeadas en el calendario y lo que ya te pusiste (desde cualquier pantalla)
     val planeadas: List<PintaPlaneada> = emptyList(),
+    /** Ids de las pintas que ya te pusiste hoy. */
     val puestas: Set<String> = emptySet(),
+    /** Lo que te pusiste hoy sin haberlo planeado (desde Armar, Mis pintas, una sugerencia, la web…). */
+    val puestasHoy: List<PintaPuesta> = emptyList(),
     val recienPuestas: Set<String> = emptySet(),
     val registrando: String? = null,
     // "¿Cómo va tu día?"
@@ -83,17 +88,30 @@ class HoyViewModel(
     private val estadisticas: RepositorioEstadisticas? = null,
     private val preferencias: Preferencias? = null,
     private val retos: RepositorioRetos? = null,
+    /** Cuántas veces cambió "lo de hoy" en otras pantallas (Contenedor.cambiosHoy). */
+    private val cambios: StateFlow<Int> = MutableStateFlow(0),
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow(EstadoHoy(fecha = repo.hoy()))
     val estado: StateFlow<EstadoHoy> = _estado.asStateFlow()
     private var trabajoClima: Job? = null
+    private var trabajoHoy: Job? = null
 
-    init {
+    /**
+     * Hoy queda siempre en la base de la navegación, así que este ViewModel vive toda la sesión.
+     * Antes cargaba solo al crearse: lo que se marcaba en otras pantallas no aparecía hasta cerrar la app.
+     */
+    private var cambiosVistos = cambios.value
+    private var primeraVuelta = true
+    private var ubicacionPedida = false
+
+    init { cargarDia() }
+
+    /** Todo lo del día: lo que ya registró en `dias`, lo de hoy, la prenda olvidada y la racha. */
+    private fun cargarDia() {
         viewModelScope.launch {
             val apodo = async { repo.apodo() }
             val dia = async { runCatching { repo.diaDeHoy() }.getOrNull() }
-            val planeadas = async { runCatching { repo.planeadasDeHoy() }.getOrNull() }
             // Si ya registró el día, se precargan sus valores (como la web).
             dia.await()?.let { d ->
                 _estado.update {
@@ -102,16 +120,79 @@ class HoyViewModel(
                 }
             }
             _estado.update { it.copy(saludo = "Hola, ${apodo.await()?.takeIf { a -> a.isNotBlank() } ?: "tú"}") }
-            planeadas.await()?.let { (pintas, puestas) ->
-                val rutas = pintas.flatMap { p ->
-                    listOfNotNull(p.outfits?.vistaPath) + p.outfits?.prendas.orEmpty().mapNotNull { it.prendas?.fotoPath }
-                }
-                val urls = runCatching { repo.firmar(rutas) }.getOrDefault(emptyMap())
-                _estado.update { it.copy(planeadas = pintas, puestas = puestas, urls = it.urls + urls) }
-            }
         }
+        cargarLoDeHoy()
         cargarOlvidada()
         cargarRetos()
+    }
+
+    /** Lo planeado para hoy y lo que ya te pusiste, venga de la pantalla que venga (o de la web, o de Claude). */
+    private fun cargarLoDeHoy() {
+        trabajoHoy?.cancel()
+        trabajoHoy = viewModelScope.launch {
+            try {
+                val lo = repo.loDeHoy()
+                // Se firman de nuevo: las URLs duran una hora y Hoy puede quedar abierta todo el día.
+                val urls = runCatching { repo.firmar(lo.rutas) }.getOrDefault(emptyMap())
+                ensureActive()
+                _estado.update {
+                    it.copy(planeadas = lo.planeadas, puestas = lo.idsPuestas, puestasHoy = lo.puestasSinPlan, urls = it.urls + urls)
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                // Sin red: se queda lo que ya se mostraba.
+            }
+        }
+    }
+
+    /**
+     * Cada vez que Hoy vuelve a verse (desde otra pestaña, o la app vuelve del fondo). Si pasó la medianoche,
+     * empieza el día de cero; si no, trae lo de hoy, y la racha si algo cambió en otra pantalla.
+     */
+    fun alVolver() {
+        if (repo.hoy() != _estado.value.fecha) return nuevoDia()
+        if (primeraVuelta) {
+            primeraVuelta = false // init acaba de cargarlo todo
+            return
+        }
+        cargarLoDeHoy()
+        if (cambios.value != cambiosVistos) {
+            cambiosVistos = cambios.value
+            cargarOlvidada()
+            cargarRetos()
+        }
+    }
+
+    /** La app quedó abierta de un día para otro: el ánimo, el plan y las sugerencias de ayer ya no sirven. */
+    private fun nuevoDia() {
+        val antes = _estado.value
+        trabajoHoy?.cancel()
+        _estado.value = EstadoHoy(fecha = repo.hoy(), saludo = antes.saludo, ubicacionActual = antes.ubicacionActual)
+        primeraVuelta = false
+        cambiosVistos = cambios.value
+        cargarDia()
+        cargarClima()
+    }
+
+    /** Después de registrar una pinta aquí: cambian lo de hoy, la racha y quizá la prenda olvidada. */
+    private fun alRegistrarPuesta() {
+        cambiosVistos = cambios.value
+        cargarLoDeHoy()
+        cargarOlvidada()
+        cargarRetos()
+    }
+
+    /** El permiso de ubicación se pide una vez por sesión: si lo niega, no vuelve a salir cada vez que abre Hoy. */
+    fun pedirUbicacionPrimeraVez(): Boolean {
+        if (ubicacionPedida) return false
+        ubicacionPedida = true
+        return true
+    }
+
+    /** Sin permiso de ubicación: el clima de la ciudad del perfil, si todavía no se tiene. */
+    fun climaSinUbicacion() {
+        if (_estado.value.clima == null && trabajoClima?.isActive != true) cargarClima()
     }
 
     /** Fase 17: la racha y el reto activo, para la tarjeta pequeña de Hoy. */
@@ -132,8 +213,10 @@ class HoyViewModel(
         viewModelScope.launch {
             val hoy = repo.hoy()
             val pospuestas = preferencias?.olvidadasPospuestas?.first().orEmpty().filterValues { it >= hoy }
-            val p = runCatching { est.olvidadas(60, 10) }.getOrNull()?.firstOrNull { it.id !in pospuestas } ?: return@launch
-            val urls = p.fotoPath?.let { ruta -> runCatching { repo.firmar(listOf(ruta)) }.getOrNull() }.orEmpty()
+            // Sin red se queda la que había; si ya no hay olvidadas (te la acabas de poner), la tarjeta se va.
+            val olvidadas = runCatching { est.olvidadas(60, 10) }.getOrNull() ?: return@launch
+            val p = olvidadas.firstOrNull { it.id !in pospuestas }
+            val urls = p?.fotoPath?.let { ruta -> runCatching { repo.firmar(listOf(ruta)) }.getOrNull() }.orEmpty()
             _estado.update { it.copy(olvidada = p, urls = it.urls + urls) }
         }
     }
@@ -243,6 +326,7 @@ class HoyViewModel(
                     it.copy(procesando = null, aceptados = it.aceptados + indice,
                         paraLavar = c.prendas.map { p -> PrendaLavar(p.id, p.nombre, p.grupo) })
                 }
+                alRegistrarPuesta()
             } catch (cx: CancellationException) {
                 throw cx
             } catch (err: Exception) {
@@ -283,13 +367,17 @@ class HoyViewModel(
         _estado.update { it.copy(registrando = outfitId, aviso = null) }
         viewModelScope.launch {
             try {
-                repo.registrarUso(outfitId, _estado.value.diaId)
-                val prendas = _estado.value.planeadas.firstOrNull { it.outfits?.id == outfitId }?.outfits?.prendas.orEmpty()
-                    .mapNotNull { it.prendas }.map { PrendaLavar(it.id, it.nombre, repo.grupoDe(it.id)) }
+                // Si ya la habías registrado en otra pantalla, no se cuenta dos veces ni se pregunta por la lavandería.
+                val nueva = repo.registrarUso(outfitId, _estado.value.diaId)
+                val prendas = if (!nueva) emptyList() else _estado.value.planeadas.firstOrNull { it.outfits?.id == outfitId }
+                    ?.outfits?.prendas.orEmpty().mapNotNull { it.prendas }
+                    .map { PrendaLavar(it.id, it.nombre, it.categorias?.grupo?.ifBlank { null } ?: repo.grupoDe(it.id)) }
                 _estado.update {
-                    it.copy(registrando = null, puestas = it.puestas + outfitId, recienPuestas = it.recienPuestas + outfitId,
+                    it.copy(registrando = null, puestas = it.puestas + outfitId,
+                        recienPuestas = if (nueva) it.recienPuestas + outfitId else it.recienPuestas,
                         paraLavar = prendas.ifEmpty { null })
                 }
+                alRegistrarPuesta()
             } catch (cx: CancellationException) {
                 throw cx
             } catch (err: Exception) {
@@ -321,7 +409,7 @@ class HoyViewModel(
         val Fabrica = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ArmarioApp).contenedor
-                HoyViewModel(c.hoy, c.estadisticas, c.preferencias, c.retos)
+                HoyViewModel(c.hoy, c.estadisticas, c.preferencias, c.retos, c.cambiosHoy)
             }
         }
     }

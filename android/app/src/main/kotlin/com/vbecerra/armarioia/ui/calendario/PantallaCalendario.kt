@@ -31,7 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,8 +74,12 @@ import com.vbecerra.armarioia.ui.vista.PiezaVista
 import com.vbecerra.armarioia.ui.vista.VistaPinta
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val OLIVA_USADO = Color(0xFF718064)
+
+/** Posición del detalle del día en la lista: título, Google Calendar, pronóstico de la semana, mes, día. */
+private const val INDICE_DIA = 4
 
 @Composable
 fun PantallaCalendario(
@@ -161,8 +169,22 @@ fun PantallaCalendario(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // El detalle del día ("Lo que te pusiste hoy", las pintas planeadas) va al final, debajo del mes: al tocar
+    // un día, o al abrir la pantalla para un día concreto (desde Hoy o Armar), se baja hasta él, como el
+    // scrollIntoView de docs/calendario.js. Antes había que encontrarlo a mano.
+    val lista = rememberLazyListState()
+    val alcance = rememberCoroutineScope()
+    var bajarAlAbrir by rememberSaveable { mutableStateOf(dia != null) }
+    LaunchedEffect(e.cargando) {
+        if (bajarAlAbrir && !e.cargando) {
+            bajarAlAbrir = false
+            lista.animateScrollToItem(INDICE_DIA)
+        }
+    }
+
     LazyColumn(
         modifier.fillMaxSize(),
+        state = lista,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -191,8 +213,13 @@ fun PantallaCalendario(
             }
         }
         item { PronosticoSemana(e, vm) }
-        item { Mes(e, vm) }
-        item { Dia(e, vm, onArmarPara, onArmarEvento, onElegirDeMisPintas) }
+        item {
+            Mes(e, vm) { f ->
+                vm.elegir(f)
+                alcance.launch { lista.animateScrollToItem(INDICE_DIA) }
+            }
+        }
+        item { Dia(e, vm, onArmarPara, onArmarEvento, onElegirDeMisPintas) } // INDICE_DIA
     }
 
     e.quitando?.let {
@@ -306,7 +333,7 @@ private fun PronosticoSemana(e: EstadoCalendario, vm: CalendarioViewModel) {
 
 /** Vista de mes: L a D, cada día con su miniatura y puntos (pinta planeada, pinta usada). */
 @Composable
-private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel) {
+private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel, onElegir: (String) -> Unit) {
     Tarjeta {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton({ vm.moverMes(-1) }, shape = MaterialTheme.shapes.small, modifier = Modifier.semantics { contentDescription = "Mes anterior" }) { Text("‹") }
@@ -320,7 +347,7 @@ private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel) {
         }
         e.dias.chunked(7).forEach { semana ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                semana.forEach { d -> DiaMes(d, e, Modifier.weight(1f)) { vm.elegir(d.toString()) } }
+                semana.forEach { d -> DiaMes(d, e, Modifier.weight(1f)) { onElegir(d.toString()) } }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

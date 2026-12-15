@@ -32,6 +32,7 @@ import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.EstadoSesion
 import com.vbecerra.armarioia.datos.ParaDia
 import com.vbecerra.armarioia.datos.ReglasCalendario
+import com.vbecerra.armarioia.datos.hoyBogota
 import com.vbecerra.armarioia.ui.ajustes.PantallaAjustes
 import com.vbecerra.armarioia.ui.ajustes.PantallaHistorial
 import com.vbecerra.armarioia.ui.armar.PantallaArmar
@@ -105,7 +106,8 @@ fun AppArmario() {
                 entry<Hoy> {
                     PantallaHoy(
                         onAsistente = abrirAsistente,
-                        onCalendario = { irA(Seccion.CALENDARIO, Calendario()) },
+                        // Con el día: el calendario baja hasta "Lo que te pusiste hoy" / la pinta planeada.
+                        onCalendario = { irA(Seccion.CALENDARIO, Calendario(hoyBogota())) },
                         onRetos = { pila.add(Retos) },
                     )
                 }

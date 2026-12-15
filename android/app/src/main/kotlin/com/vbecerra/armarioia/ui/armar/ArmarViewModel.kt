@@ -265,8 +265,9 @@ class ArmarViewModel(private val repo: RepositorioPintas, para: ParaDia) : ViewM
     }
 
     fun ponerHoy() = accion {
-        repo.ponerHoy(asegurarOutfit())
-        _estado.update { it.copy(puesta = true, mensaje = "¡Listo! Quedó en tu historial y en Mis pintas. Que te vaya bien hoy.", mensajeOk = true) }
+        val nueva = repo.ponerHoy(asegurarOutfit())
+        val texto = if (nueva) "¡Listo! Quedó en tu historial y en Mis pintas. Que te vaya bien hoy." else "Ya la tenías registrada hoy."
+        _estado.update { it.copy(puesta = true, mensaje = texto, mensajeOk = true) }
     }
 
     fun guardarFavorita() = accion {

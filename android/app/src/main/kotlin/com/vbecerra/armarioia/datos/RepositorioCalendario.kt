@@ -87,10 +87,8 @@ class RepositorioCalendario(
         return datos.map { json.decodeFromJsonElement(Clima.serializer(), it) }
     }
 
-    suspend fun ponerHoy(outfitId: String, hoy: String) {
-        supabase.from("usos").insert(buildJsonObject { put("outfit_id", outfitId); put("fecha", hoy) })
-        alCambiarHoy()
-    }
+    /** "Me la pongo hoy". False si esa pinta ya estaba registrada hoy (no se cuenta dos veces). */
+    suspend fun ponerHoy(outfitId: String): Boolean = supabase.registrarPuestaHoy(outfitId).also { alCambiarHoy() }
 
     /** "Quitar del día": la pinta sigue en Mis pintas. */
     suspend fun quitar(planeadaId: String) {

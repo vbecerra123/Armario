@@ -64,13 +64,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vbecerra.armarioia.datos.Candidato
 import com.vbecerra.armarioia.datos.Clima
 import com.vbecerra.armarioia.datos.Franja
+import com.vbecerra.armarioia.datos.OutfitPlaneado
 import com.vbecerra.armarioia.datos.PintaPlaneada
+import com.vbecerra.armarioia.datos.PintaPuesta
 import com.vbecerra.armarioia.datos.PrendaCandidata
+import com.vbecerra.armarioia.datos.PrendaDeOutfit
+import com.vbecerra.armarioia.datos.PrendaPinta
 import com.vbecerra.armarioia.datos.ReglasHoy
 import com.vbecerra.armarioia.datos.UbicacionActual
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
@@ -128,9 +134,16 @@ fun PantallaHoy(
     LaunchedEffect(Unit) {
         val concedido = ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (concedido) alcance.launch { vm.actualizarUbicacion(UbicacionActual.obtener(contexto)) }
-        else pedirUbicacion.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+        when {
+            concedido -> alcance.launch { vm.actualizarUbicacion(UbicacionActual.obtener(contexto)) }
+            // Hoy se vuelve a componer cada vez que se abre: el permiso se pide una sola vez, no en cada visita.
+            vm.pedirUbicacionPrimeraVez() ->
+                pedirUbicacion.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+            else -> vm.climaSinUbicacion()
+        }
     }
+    // Al volver a Hoy (desde otra pestaña, o con la app que vuelve del fondo) lo de hoy pudo cambiar.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.alVolver() }
     ContenidoHoy(
         estado = estado,
         acciones = AccionesHoy(
@@ -181,7 +194,7 @@ fun ContenidoHoy(estado: EstadoHoy, acciones: AccionesHoy, modifier: Modifier = 
             }
         }
         item { TarjetaClima(estado, acciones.actualizarClima) }
-        if (estado.planeadas.isNotEmpty()) item { TarjetaPlaneadas(estado, acciones) }
+        if (estado.planeadas.isNotEmpty() || estado.puestasHoy.isNotEmpty()) item { TarjetaDeHoy(estado, acciones) }
         estado.olvidada?.let { p -> item { TarjetaOlvidada(p, estado, acciones) } }
         if (estado.racha > 0 || estado.textoReto != null) item {
             Tarjeta(Modifier.clickable(onClick = acciones.verRetos)) {
@@ -306,16 +319,46 @@ private fun FranjaClima(f: Franja, modifier: Modifier) {
     }
 }
 
-/** La pinta que dejó lista para hoy en el calendario (mostrarPlaneada en docs/hoy.js). */
+/**
+ * Lo de hoy: la pinta que dejó lista en el calendario (mostrarPlaneada en docs/hoy.js) y lo que ya se puso,
+ * aunque lo haya marcado en Armar, Mis pintas, el Calendario o la web (antes eso no salía aquí).
+ */
 @Composable
-private fun TarjetaPlaneadas(estado: EstadoHoy, acciones: AccionesHoy) {
+private fun TarjetaDeHoy(estado: EstadoHoy, acciones: AccionesHoy) {
     Tarjeta {
-        Text(
-            if (estado.planeadas.size == 1) "Tu pinta lista para hoy" else "Tus pintas listas para hoy",
-            style = MaterialTheme.typography.titleLarge,
-        )
-        estado.planeadas.forEach { p -> PintaDelDia(p, estado, acciones) }
+        if (estado.planeadas.isNotEmpty()) {
+            Text(
+                if (estado.planeadas.size == 1) "Tu pinta lista para hoy" else "Tus pintas listas para hoy",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            estado.planeadas.forEach { p -> PintaDelDia(p, estado, acciones) }
+        }
+        if (estado.puestasHoy.isNotEmpty()) {
+            Text(
+                "Lo que te pusiste hoy",
+                style = if (estado.planeadas.isEmpty()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            )
+            estado.puestasHoy.forEach { p -> PintaPuestaHoy(p, estado) }
+        }
         TextButton(onClick = acciones.verCalendario) { Text("Ver en el calendario →") }
+    }
+}
+
+/** Las prendas de una pinta guardada, en orden de capas, para las miniaturas. */
+private fun OutfitPlaneado.piezas(): List<PrendaCandidata> {
+    val orden = mapOf("base" to 0, "abrigo" to 1, "calzado" to 2, "accesorio" to 3)
+    return prendas.sortedBy { orden[it.capa] ?: 9 }.mapNotNull { op ->
+        op.prendas?.let { PrendaCandidata(it.id, it.nombre, it.categorias?.nombre.orEmpty(), it.categorias?.grupo.orEmpty(), it.colores, it.fotoPath) }
+    }
+}
+
+@Composable
+private fun PintaPuestaHoy(p: PintaPuesta, estado: EstadoHoy) {
+    val o = p.outfits ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        o.nombre.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+        FotosOutfit(o.piezas(), estado.urls)
+        Text("✓ Quedó en tu historial", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -329,7 +372,7 @@ private fun PintaDelDia(p: PintaPlaneada, estado: EstadoHoy, acciones: AccionesH
                 FotoPrenda(ruta, url, "Cómo se ve la pinta", null, "", Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(MaterialTheme.shapes.small), ContentScale.Crop)
             }
         }
-        FotosOutfit(o.prendas.mapNotNull { op -> op.prendas?.let { PrendaCandidata(it.id, it.nombre, it.categorias?.nombre.orEmpty(), "", it.colores, it.fotoPath) } }, estado.urls)
+        FotosOutfit(o.piezas(), estado.urls)
         val ya = o.id in estado.puestas
         BotonDegradado(
             texto = when {
@@ -509,6 +552,32 @@ private val candidatoEjemplo = Candidato(
         PrendaCandidata("3", "Tenis", "tenis", "calzado", listOf("negro")),
     ),
 )
+
+@Preview(name = "Hoy · lo que te pusiste", showBackground = true, heightDp = 760)
+@Composable
+private fun HoyPuestaPreview() {
+    ArmarioIATheme {
+        ContenidoHoy(
+            EstadoHoy(
+                fecha = "2026-12-14", saludo = "Hola, Danny", clima = climaEjemplo, cargandoClima = false,
+                puestasHoy = listOf(
+                    PintaPuesta(
+                        "u1",
+                        OutfitPlaneado(
+                            "o1", "Armada por mí",
+                            prendas = listOf(
+                                PrendaDeOutfit("base", PrendaPinta("1", "Camisa blanca", listOf("blanco"))),
+                                PrendaDeOutfit("base", PrendaPinta("2", "Jean azul", listOf("azul"))),
+                                PrendaDeOutfit("calzado", PrendaPinta("3", "Tenis", listOf("negro"))),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            AccionesHoy(),
+        )
+    }
+}
 
 @Preview(name = "Hoy", showBackground = true, heightDp = 1400)
 @Preview(name = "Hoy · oscuro", showBackground = true, heightDp = 1400, uiMode = Configuration.UI_MODE_NIGHT_YES)

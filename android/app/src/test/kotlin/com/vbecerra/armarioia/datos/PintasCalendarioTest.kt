@@ -3,6 +3,7 @@ package com.vbecerra.armarioia.datos
 import com.vbecerra.armarioia.ui.armar.Eleccion
 import com.vbecerra.armarioia.ui.armar.PasosArmar
 import com.vbecerra.armarioia.ui.armar.ReglasArmar
+import com.vbecerra.armarioia.ui.calendario.EstadoCalendario
 import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
@@ -19,6 +20,24 @@ class PintasCalendarioTest {
 
     private fun pinta(id: String, origen: String = "ia", favorito: Boolean = false, usos: List<String> = emptyList(), prendas: List<CapaPrenda> = listOf(prenda("1", "superior"))) =
         Pinta(id, "Pinta $id", origen, favorito, "2026-12-08T15:00:00+00:00", null, usos.map { FechaUso(it) }, emptyList(), prendas)
+
+    @Test
+    fun `el dia en que te pusiste algo sin planear tiene miniatura en el calendario`() {
+        fun outfit(id: String, foto: String) =
+            OutfitCal(id, "Pinta $id", null, listOf(CapaPrenda("base", PrendaDePinta("p$id", "Prenda $id", fotoPath = foto))))
+        val e = EstadoCalendario(
+            hoy = "2026-12-14", elegido = "2026-12-14",
+            planeadas = listOf(PlaneadaCal("pl", "2026-12-15", outfits = outfit("a", "fa.jpg"))),
+            usadas = listOf(UsoCal("u", "2026-12-14", outfit("b", "fb.jpg"))),
+            urls = mapOf("fa.jpg" to "https://a", "fb.jpg" to "https://b"),
+        )
+        assertEquals("https://b", e.miniatura("2026-12-14")) // antes: null, solo un punto de 6 dp
+        assertEquals("https://a", e.miniatura("2026-12-15"))
+        assertNull(e.miniatura("2026-12-16"))
+        // Si ese día también hay una planeada, manda la planeada (como la web).
+        val conAmbas = e.copy(planeadas = e.planeadas + PlaneadaCal("pl2", "2026-12-14", outfits = outfit("a", "fa.jpg")))
+        assertEquals("https://a", conAmbas.miniatura("2026-12-14"))
+    }
 
     @Test
     fun `mis pintas lista las armadas, favoritas o usadas`() {

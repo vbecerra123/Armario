@@ -72,10 +72,10 @@ object Navegacion {
     fun seccionActual(pila: List<NavKey>): Seccion =
         pila.asReversed().firstNotNullOfOrNull { destino -> seccionDe(destino) } ?: Seccion.HOY
 
+    // Historial ya no cuelga de Ajustes (ahora se abre desde "Más", en cualquier pestaña): marca la pestaña de abajo.
     fun seccionDe(destino: NavKey): Seccion? = when (destino) {
         is Calendario -> Seccion.CALENDARIO
         is Armar -> Seccion.ARMAR
-        is Historial -> Seccion.AJUSTES
         else -> Seccion.entries.firstOrNull { it.destino == destino }
     }
 }

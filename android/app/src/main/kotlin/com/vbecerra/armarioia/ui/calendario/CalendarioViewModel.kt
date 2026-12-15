@@ -14,10 +14,10 @@ import com.vbecerra.armarioia.datos.RepositorioCalendario
 import com.vbecerra.armarioia.datos.EventoGoogle
 import com.vbecerra.armarioia.datos.TokenGoogleVencido
 import com.vbecerra.armarioia.datos.UsoCal
+import com.vbecerra.armarioia.datos.hoyBogota
 import com.vbecerra.armarioia.datos.traducir
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,9 +52,13 @@ data class EstadoCalendario(
     fun usadasDe(f: String) = usadas.filter { it.fecha == f }
     val futuro get() = elegido >= hoy
 
-    /** Miniatura del día: la imagen de IA de la primera pinta planeada, o la primera foto de sus prendas. */
+    /**
+     * Miniatura del día: la imagen de IA de la primera pinta planeada, o la primera foto de sus prendas.
+     * Si ese día no había nada planeado, la de la última pinta que te pusiste (antes esos días solo
+     * tenían un punto de 6 dp y parecía que "Me la pongo hoy" no había quedado en el calendario).
+     */
     fun miniatura(f: String): String? {
-        val o = planeadasDe(f).firstOrNull()?.outfits ?: return null
+        val o = planeadasDe(f).firstNotNullOfOrNull { it.outfits } ?: usadasDe(f).lastOrNull { it.outfits != null }?.outfits ?: return null
         return o.vistaPath?.let { urls[it] } ?: o.prendas.firstNotNullOfOrNull { p -> p.fotoPath?.let { urls[it] } }
     }
 }
@@ -63,9 +67,13 @@ class CalendarioViewModel(
     private val repo: RepositorioCalendario,
     private val preferencias: Preferencias,
     dia: String?,
+    /** Cuántas veces cambió "lo de hoy" en otras pantallas (Contenedor.cambiosHoy). */
+    private val cambios: StateFlow<Int> = MutableStateFlow(0),
 ) : ViewModel() {
 
-    private val hoy = LocalDate.now(ZoneId.of("America/Bogota")).toString()
+    /** Se revisa al volver a la pantalla: si quedó abierta de un día para otro, "hoy" cambia. */
+    private var hoy = hoyBogota()
+    private var cambiosVistos = cambios.value
     private val elegidoInicial = dia?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: hoy
     private val _estado = MutableStateFlow(
         EstadoCalendario(hoy = hoy, elegido = elegidoInicial, mes = YearMonth.from(LocalDate.parse(elegidoInicial))),
@@ -104,6 +112,7 @@ class CalendarioViewModel(
 
     fun cargar() {
         trabajo?.cancel() // descarta la respuesta de un mes anterior si se cambia rápido
+        cambiosVistos = cambios.value
         val (desde, hasta) = ReglasCalendario.rango(_estado.value.mes)
         val token = tokenGoogle
         _estado.update {
@@ -158,6 +167,19 @@ class CalendarioViewModel(
      * teléfono. Así, si otra persona entra con su cuenta en el mismo teléfono, no ve los eventos de la anterior.
      */
     fun alVolver(reconectar: () -> Unit) {
+        // Pasó la medianoche con la pantalla abierta, o algo cambió en otra pantalla (Viajes, Mis pintas…).
+        val ahora = hoyBogota()
+        if (ahora != hoy) {
+            val antes = hoy
+            hoy = ahora
+            _estado.update {
+                if (it.elegido == antes) it.copy(hoy = ahora, elegido = ahora, mes = YearMonth.from(LocalDate.parse(ahora)))
+                else it.copy(hoy = ahora)
+            }
+            cargar()
+        } else if (cambios.value != cambiosVistos) {
+            cargar()
+        }
         viewModelScope.launch {
             val usuario = repo.usuarioId()
             if (usuario != null && preferencias.googleCalendarUsuario.first() == usuario) {
@@ -224,7 +246,7 @@ class CalendarioViewModel(
         _estado.update { it.copy(ocupado = true) }
         viewModelScope.launch {
             try {
-                repo.ponerHoy(outfitId, hoy)
+                repo.ponerHoy(outfitId) // si ya estaba registrada hoy no se repite; al recargar sale "✓ Puesta hoy"
                 cargar()
             } catch (c: CancellationException) {
                 throw c
@@ -261,7 +283,7 @@ class CalendarioViewModel(
         fun fabrica(dia: String?) = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ArmarioApp).contenedor
-                CalendarioViewModel(c.calendario, c.preferencias, dia)
+                CalendarioViewModel(c.calendario, c.preferencias, dia, c.cambiosHoy)
             }
         }
     }

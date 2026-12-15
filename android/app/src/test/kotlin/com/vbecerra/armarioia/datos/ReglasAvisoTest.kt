@@ -55,6 +55,60 @@ class ReglasAvisoTest {
         assertEquals("Bogotá: 14°–22° · lluvia 60 %. Reunión: Jean y camisa.", texto)
     }
 
+    @Test fun `aviso de la manana con la pinta ya puesta`() {
+        val r = ResumenDia(fecha = "2026-12-10", pinta = "Armada por mí", prendas = listOf("Jean"), puesta = true)
+        assertEquals("Ya registraste tu pinta de hoy" to "Armada por mí: Jean.", ReglasAviso.avisoManana(r))
+    }
+
+    // ------------------------------------------------------------------ qué pinta muestra el widget
+    private fun outfit(id: String, nombre: String = "") = OutfitPlaneado(id, nombre)
+    private fun planeada(id: String, nombre: String = "", momento: String? = null) = PintaPlaneada("p-$id", momento, outfit(id, nombre))
+    private fun puesta(id: String, nombre: String = "") = PintaPuesta("u-$id", outfit(id, nombre))
+
+    @Test fun `sin nada para hoy el widget pregunta que te pones`() {
+        assertNull(ReglasAviso.pintaDelWidget(LoDeHoy()))
+    }
+
+    @Test fun `una pinta puesta sin planear sale en el widget`() {
+        // El error que se reportó: "Me la pongo hoy" desde Armar o Mis pintas no salía en el widget.
+        val p = ReglasAviso.pintaDelWidget(LoDeHoy(puestas = listOf(puesta("a", "Armada por mí"))))!!
+        assertEquals("Armada por mí", p.nombre)
+        assertTrue(p.puesta)
+        assertEquals(0, p.otras)
+    }
+
+    @Test fun `solo planeada sale como tu pinta, sin marcar`() {
+        val p = ReglasAviso.pintaDelWidget(LoDeHoy(planeadas = listOf(planeada("a", "Oficina"), planeada("b"))))!!
+        assertEquals("Oficina", p.nombre)
+        assertFalse(p.puesta)
+        assertEquals(1, p.otras)
+    }
+
+    @Test fun `con dos planeadas muestra la que te pusiste, no la otra`() {
+        val lo = LoDeHoy(
+            planeadas = listOf(planeada("a", "Oficina"), planeada("b", "Cena", momento = "Cena con Ana · 8:00 p. m.")),
+            puestas = listOf(puesta("b", "Cena")),
+        )
+        val p = ReglasAviso.pintaDelWidget(lo)!!
+        assertEquals("Cena con Ana · 8:00 p. m.", p.nombre)
+        assertEquals("b", p.outfit.id)
+        assertTrue(p.puesta)
+        assertEquals(1, p.otras)
+    }
+
+    @Test fun `sin nombre la pinta se llama tu pinta`() {
+        assertEquals("Tu pinta", ReglasAviso.pintaDelWidget(LoDeHoy(puestas = listOf(puesta("a"))))!!.nombre)
+    }
+
+    @Test fun `lo puesto sin planear no repite ni incluye lo planeado`() {
+        val lo = LoDeHoy(
+            planeadas = listOf(planeada("a")),
+            puestas = listOf(puesta("a"), puesta("b"), puesta("b")),
+        )
+        assertEquals(listOf("b"), lo.puestasSinPlan.map { it.outfits!!.id })
+        assertEquals(setOf("a", "b"), lo.idsPuestas)
+    }
+
     @Test fun `aviso de la manana sin pinta ni clima`() {
         val (titulo, texto) = ReglasAviso.avisoManana(ResumenDia(fecha = "2026-12-10"))
         assertEquals("¿Qué te pones hoy?", titulo)

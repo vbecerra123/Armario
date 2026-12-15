@@ -8,6 +8,8 @@ import io.github.jan.supabase.postgrest.query.Order
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -68,7 +70,7 @@ data class RespuestaSugerir(
     val candidatos: List<Candidato> = emptyList(),
 )
 
-@Serializable data class NombreCategoria(val nombre: String = "")
+@Serializable data class NombreCategoria(val nombre: String = "", val grupo: String = "")
 
 @Serializable
 data class PrendaPinta(
@@ -96,6 +98,70 @@ data class PintaPlaneada(
     val outfits: OutfitPlaneado? = null,
 )
 
+/** Una pinta que ya te pusiste hoy (fila de `usos` con su outfit). */
+@Serializable
+data class PintaPuesta(
+    val id: String,
+    val outfits: OutfitPlaneado? = null,
+)
+
+/**
+ * Lo de hoy, igual para la pantalla Hoy y el widget: lo planeado en el calendario y lo que ya te pusiste,
+ * venga de donde venga ("Me la pongo hoy" en Armar, Mis pintas, Calendario, Hoy, la web o Claude).
+ */
+data class LoDeHoy(
+    val planeadas: List<PintaPlaneada> = emptyList(),
+    val puestas: List<PintaPuesta> = emptyList(),
+) {
+    /** Ids de las pintas que ya te pusiste hoy. */
+    val idsPuestas: Set<String> get() = puestas.mapNotNull { it.outfits?.id }.toSet()
+
+    /** Lo que te pusiste hoy sin haberlo planeado (lo planeado ya dice "✓ Ya la registraste hoy"), sin repetir. */
+    val puestasSinPlan: List<PintaPuesta>
+        get() {
+            val planeadas = planeadas.mapNotNull { it.outfits?.id }.toSet()
+            return puestas.filter { it.outfits != null && it.outfits.id !in planeadas }.distinctBy { it.outfits?.id }
+        }
+
+    /** Fotos por firmar: la imagen de IA y las fotos de las prendas. */
+    val rutas: List<String>
+        get() = (planeadas.map { it.outfits } + puestas.map { it.outfits }).filterNotNull()
+            .flatMap { o -> listOfNotNull(o.vistaPath) + o.prendas.mapNotNull { it.prendas?.fotoPath } }
+            .distinct()
+}
+
+/** Fecha de hoy en Bogotá (como la web y la base), AAAA-MM-DD. */
+internal fun hoyBogota(): String = LocalDate.now(ZoneId.of("America/Bogota")).toString()
+
+/**
+ * "Me la pongo hoy" desde cualquier pantalla (Hoy, Armar, Mis pintas, Calendario): un solo lugar escribe en `usos`.
+ * Si esa pinta ya quedó registrada hoy no se repite, porque cada fila suma `veces_usada` a sus prendas
+ * (trigger `al_registrar_uso`). Devuelve false si ya estaba registrada.
+ */
+internal suspend fun SupabaseClient.registrarPuestaHoy(outfitId: String, diaId: String? = null): Boolean {
+    val fecha = hoyBogota()
+    val ya = from("usos").select(Columns.list("id")) {
+        filter {
+            eq("outfit_id", outfitId)
+            eq("fecha", fecha)
+        }
+        limit(1)
+    }.decodeList<FilaId>().isNotEmpty()
+    if (ya) return false
+    from("usos").insert(buildJsonObject {
+        put("outfit_id", outfitId)
+        put("fecha", fecha)
+        diaId?.let { put("dia_id", it) }
+    })
+    return true
+}
+
+@Serializable private data class FilaId(val id: String)
+
+/** Las columnas del outfit que muestran Hoy y el widget (el grupo sirve para "¿Algo va para lavar?"). */
+private const val OUTFIT_HOY =
+    "id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))"
+
 /** Lo que el usuario pidió al pulsar "Sugerirme outfits". */
 data class PedidoDia(
     val fecha: String,
@@ -121,7 +187,7 @@ class RepositorioHoy(
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Fecha de hoy en Bogotá (como la web), AAAA-MM-DD. */
-    fun hoy(): String = LocalDate.now(ZoneId.of("America/Bogota")).toString()
+    fun hoy(): String = hoyBogota()
 
     suspend fun apodo(): String? {
         val id = supabase.auth.currentUserOrNull()?.id ?: return null
@@ -190,30 +256,30 @@ class RepositorioHoy(
         return armario.armario.value.prendas.size
     }
 
-    /** Pintas que dejó listas para hoy en el calendario, y cuáles ya registró como puestas. */
-    suspend fun planeadasDeHoy(): Pair<List<PintaPlaneada>, Set<String>> {
+    /**
+     * Lo planeado para hoy en el calendario y lo que ya te pusiste. Antes solo se leían las planeadas,
+     * así que una pinta puesta desde Armar o Mis pintas (sin planear) no salía en Hoy ni en el widget.
+     */
+    suspend fun loDeHoy(): LoDeHoy = coroutineScope {
         val hoy = hoy()
-        val pintas = supabase.from("pintas_planeadas").select(
-            Columns.raw("id, momento, outfits(id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre))))"),
-        ) {
-            filter { eq("fecha", hoy) }
-            order("creado", Order.ASCENDING)
-        }.decodeList<PintaPlaneada>()
-        if (pintas.isEmpty()) return pintas to emptySet()
-        val puestas = supabase.from("usos").select(Columns.list("outfit_id")) { filter { eq("fecha", hoy) } }
-            .decodeList<UsoOutfit>().map { it.outfitId }.toSet()
-        return pintas to puestas
+        val planeadas = async {
+            supabase.from("pintas_planeadas").select(Columns.raw("id, momento, outfits($OUTFIT_HOY)")) {
+                filter { eq("fecha", hoy) }
+                order("creado", Order.ASCENDING)
+            }.decodeList<PintaPlaneada>()
+        }
+        val puestas = async {
+            supabase.from("usos").select(Columns.raw("id, outfits($OUTFIT_HOY)")) {
+                filter { eq("fecha", hoy) }
+                order("creado", Order.ASCENDING)
+            }.decodeList<PintaPuesta>()
+        }
+        LoDeHoy(planeadas.await(), puestas.await())
     }
 
-    /** "Me la pongo" de una pinta ya guardada (planeada). */
-    suspend fun registrarUso(outfitId: String, diaId: String?) {
-        supabase.from("usos").insert(buildJsonObject {
-            put("outfit_id", outfitId)
-            put("fecha", hoy())
-            put("dia_id", diaId)
-        })
-        alCambiarHoy()
-    }
+    /** "Me la pongo" de una pinta ya guardada (planeada). False si ya estaba registrada hoy. */
+    suspend fun registrarUso(outfitId: String, diaId: String?): Boolean =
+        supabase.registrarPuestaHoy(outfitId, diaId).also { alCambiarHoy() }
 
     /** ¿Hay alguna pinta planeada para [fecha]? (aviso de la noche). */
     suspend fun hayPlaneadaPara(fecha: String): Boolean =
@@ -268,5 +334,4 @@ class RepositorioHoy(
 
     @Serializable private data class Apodo(val apodo: String? = null)
     @Serializable private data class SoloId(val id: String)
-    @Serializable private data class UsoOutfit(@SerialName("outfit_id") val outfitId: String)
 }
