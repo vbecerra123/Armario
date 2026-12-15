@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.mutableStateOf
@@ -56,16 +55,13 @@ fun PantallaArmario(
     onAgregar: () -> Unit,
     onEditar: (Prenda) -> Unit,
     modifier: Modifier = Modifier,
-    onEstadisticas: () -> Unit = {},
-    onMeLoCompro: () -> Unit = {},
-    onDeseos: () -> Unit = {},
     vm: ArmarioViewModel = viewModel(factory = ArmarioViewModel.Fabrica),
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     var verLavado by rememberSaveable { mutableStateOf(false) }
     ContenidoArmario(
         estado, vm::elegirGrupo, vm::refrescar, onAgregar, onEditar, modifier,
-        accesos = Accesos(onEstadisticas, onMeLoCompro, onDeseos, onYaLave = { verLavado = true }),
+        accesos = Accesos(onYaLave = { verLavado = true }),
     )
     if (verLavado && estado.enLavanderia.isNotEmpty()) {
         val prendas = estado.enLavanderia.map { PrendaLavar(it.id, it.nombre, it.grupo) }
@@ -81,11 +77,8 @@ fun PantallaArmario(
     }
 }
 
-/** Accesos de la parte de arriba del armario (Fases 12 a 14). */
+/** Accesos de la parte de arriba del armario. Estadísticas, ¿Me lo compro? y Deseos viven ahora en "Más". */
 class Accesos(
-    val estadisticas: () -> Unit = {},
-    val meLoCompro: () -> Unit = {},
-    val deseos: () -> Unit = {},
     val onYaLave: () -> Unit = {},
 )
 
@@ -113,13 +106,6 @@ fun ContenidoArmario(
                     Column {
                         Text("Mi armario", style = MaterialTheme.typography.headlineMedium)
                         Text(estado.subtitulo, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { AssistChip(onClick = accesos.estadisticas, label = { Text("Tu armario en números") }, shape = MaterialTheme.shapes.extraLarge) }
-                        item { AssistChip(onClick = accesos.meLoCompro, label = { Text("¿Me lo compro?") }, shape = MaterialTheme.shapes.extraLarge) }
-                        item { AssistChip(onClick = accesos.deseos, label = { Text("Lista de deseos") }, shape = MaterialTheme.shapes.extraLarge) }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Filtros(estado.grupo, estado.enLavanderia.size, onGrupo) }

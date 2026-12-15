@@ -67,10 +67,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PantallaAjustes(
     onAsistente: () -> Unit,
-    onHistorial: () -> Unit,
     modifier: Modifier = Modifier,
-    onViajes: () -> Unit = {},
-    onRetos: () -> Unit = {},
     vm: AjustesViewModel = viewModel(factory = AjustesViewModel.Fabrica),
 ) {
     val e by vm.estado.collectAsStateWithLifecycle()
@@ -277,9 +274,11 @@ fun PantallaAjustes(
                 Dato("Prendas", e.resumen?.prendas?.toString() ?: "–")
                 Dato("Outfits usados", e.resumen?.usos?.toString() ?: "–")
                 Dato("Favoritas", e.resumen?.favoritas?.toString() ?: "–")
-                OutlinedButton(onHistorial, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Ver mi historial") }
-                OutlinedButton(onViajes, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Mis viajes y maletas") }
-                OutlinedButton(onRetos, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) { Text("Mis retos y rachas") }
+                Text(
+                    "Tu historial, tus viajes y tus retos están en \"Más\", arriba.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedButton({ guardarArchivo.launch("armario-${java.time.LocalDate.now()}.json") }, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                     Text("Descargar mis datos (JSON)")
                 }

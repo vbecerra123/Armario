@@ -42,6 +42,7 @@ import com.vbecerra.armarioia.ui.calendario.PantallaCalendario
 import com.vbecerra.armarioia.ui.hoy.PantallaHoy
 import com.vbecerra.armarioia.ui.componentes.LogoMarca
 import com.vbecerra.armarioia.ui.login.PantallaLogin
+import com.vbecerra.armarioia.ui.mas.PantallaMas
 import com.vbecerra.armarioia.ui.pantallas.PantallaPendiente
 import com.vbecerra.armarioia.ui.compras.PantallaDeseos
 import com.vbecerra.armarioia.ui.compras.PantallaMeLoCompro
@@ -87,6 +88,7 @@ fun AppArmario() {
         seccionActual = Navegacion.seccionActual(pila),
         onSeccion = { irA(it, it.destino) },
         onAsistente = { if (pila.lastOrNull() !is Asistente) pila.add(Asistente()) },
+        onMas = { if (pila.lastOrNull() !is Mas) pila.add(Mas) },
         // El formulario de prenda ocupa toda la pantalla (tiene su propia barra con "atrás").
         mostrarBarras = pila.lastOrNull() !is EditarPrenda,
     ) { modifier ->
@@ -138,17 +140,20 @@ fun AppArmario() {
                     PantallaArmario(
                         onAgregar = { pila.add(EditarPrenda()) },
                         onEditar = { p -> pila.add(EditarPrenda(p.id)) },
-                        onEstadisticas = { pila.add(Estadisticas) },
-                        onMeLoCompro = { pila.add(MeLoCompro) },
-                        onDeseos = { pila.add(Deseos) },
                     )
                 }
                 entry<EditarPrenda> { destino ->
                     PantallaPrenda(prendaId = destino.prendaId, onCerrar = { if (pila.lastOrNull() is EditarPrenda) pila.removeLastOrNull() })
                 }
                 entry<Ajustes> {
-                    PantallaAjustes(
-                        onAsistente = { abrirAsistente(null) },
+                    PantallaAjustes(onAsistente = { abrirAsistente(null) })
+                }
+                entry<Mas> {
+                    PantallaMas(
+                        onEstadisticas = { pila.add(Estadisticas) },
+                        onMeLoCompro = { pila.add(MeLoCompro) },
+                        onDeseos = { pila.add(Deseos) },
+                        onSoltar = { pila.add(Soltar) },
                         onHistorial = { pila.add(Historial) },
                         onViajes = { pila.add(Viajes) },
                         onRetos = { pila.add(Retos) },
@@ -193,6 +198,7 @@ fun MarcoApp(
     seccionActual: Seccion,
     onSeccion: (Seccion) -> Unit,
     onAsistente: () -> Unit,
+    onMas: () -> Unit = {},
     mostrarBarras: Boolean = true,
     contenido: @Composable (Modifier) -> Unit,
 ) {
@@ -204,6 +210,9 @@ fun MarcoApp(
             if (mostrarBarras) TopAppBar(
                 title = { LogoMarca() },
                 actions = {
+                    IconButton(onClick = onMas) {
+                        Icon(painterResource(R.drawable.ic_mas), contentDescription = "Más")
+                    }
                     IconButton(onClick = onAsistente) {
                         Icon(painterResource(R.drawable.ic_asistente), contentDescription = "Asistente")
                     }
