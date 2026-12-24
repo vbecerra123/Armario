@@ -99,6 +99,11 @@ async function pedirCloudflare(espera: number, imagen: string, mime: string, mod
     throw new ErrorHttp(429, 'limite', 'Se acabó el cupo gratis de hoy para editar fotos. Mañana se renueva.')
   }
   if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'El token de Cloudflare no es válido o no tiene permiso de Workers AI.')
+  // Filtro de contenido de Cloudflare (código 3030, "Your output has been flagged"). Salta a veces con escudos,
+  // logos o marcas (p. ej. una camiseta de fútbol) y no siempre igual: se reintenta una vez antes de rendirse.
+  if (!r.ok && /flagged|"code"\s*:\s*3030/i.test(texto)) {
+    throw new ErrorHttp(422, 'bloqueada', 'El filtro de la IA de fotos no aceptó esta imagen (pasa con escudos, logos o marcas). Usa la foto mejorada sin IA o la original.')
+  }
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo procesar la foto. Intenta con otra.')
   const j = JSON.parse(texto)
   const salida = j?.result?.image ?? j?.image
@@ -188,12 +193,26 @@ Deno.serve(async (req) => {
     }
 
     // modelos en orden: si uno no existe, está ocupado o falla, el siguiente (sin pasar del presupuesto)
-    const reintentables = new Set(['modelo_invalido', 'limite', 'lento', 'sin_modelo', 'error_modelo', 'sin_imagen'])
+    // 'bloqueada' también pasa al siguiente proveedor (si hay Gemini configurado); si no hay más, se muestra su mensaje
+    const reintentables = new Set(['modelo_invalido', 'limite', 'lento', 'sin_modelo', 'error_modelo', 'sin_imagen', 'bloqueada'])
     let ultimo = new ErrorHttp(502, 'error_modelo', 'La IA no pudo procesar la foto. Intenta con otra.')
     const inicio = Date.now()
     const intentos: { modelo: string; correr: (espera: number) => Promise<{ imagen: string; mime: string }> }[] = []
     for (const p of PROVEEDORES) {
-      if (p === 'cloudflare' && typeof pequena === 'string') intentos.push({ modelo: CF_MODELO, correr: (e) => pedirCloudflare(e, pequena as string, mimePequena, modo) })
+      if (p === 'cloudflare' && typeof pequena === 'string') {
+        intentos.push({
+          modelo: CF_MODELO,
+          correr: async (e) => {
+            try {
+              return await pedirCloudflare(e, pequena as string, mimePequena, modo)
+            } catch (err) {
+              // el filtro no es determinista: un segundo intento (≈2 s) suele pasar
+              if (!(err instanceof ErrorHttp) || err.codigo !== 'bloqueada') throw err
+              return await pedirCloudflare(e, pequena as string, mimePequena, modo)
+            }
+          },
+        })
+      }
       if (p === 'gemini') for (const m of MODELOS) intentos.push({ modelo: m, correr: (e) => pedir(m, e, imagen as string, mime, modo) })
     }
     if (!intentos.length) throw new ErrorHttp(400, 'sin_imagen', 'Falta la foto pequeña: actualiza la app.')

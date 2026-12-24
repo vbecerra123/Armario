@@ -56,8 +56,9 @@ fun FotoPrenda(
             modifier.background(Catalogos.muestra(colorPrincipal) ?: MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
+            // el nombre del color escrito, no solo el fondo: sirve también con daltonismo
             Text(
-                categoria,
+                listOfNotNull(categoria.ifBlank { null }, colorPrincipal?.ifBlank { null }).joinToString(" · "),
                 color = Color(0xFF1C1530),
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelLarge,

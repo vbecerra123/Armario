@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vbecerra.armarioia.datos.ParaDia
 import com.vbecerra.armarioia.datos.PrendaArmar
+import com.vbecerra.armarioia.ui.componentes.Mensaje
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
@@ -301,7 +302,7 @@ private fun Resumen(e: EstadoArmar, vm: ArmarViewModel, onVerCalendario: (String
             TextButton(vm::reiniciar) { Text("Empezar de nuevo") }
         }
         e.mensaje?.let {
-            Text(it, color = if (e.mensajeOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            Mensaje(it, e.mensajeOk)
         }
         e.planeadaPara?.let { fecha -> TextButton({ onVerCalendario(fecha) }) { Text("Ver en el calendario →") } }
     }

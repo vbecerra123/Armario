@@ -56,6 +56,7 @@ import com.google.android.gms.common.api.Scope
 import com.vbecerra.armarioia.BuildConfig
 import com.vbecerra.armarioia.datos.ALCANCES_GOOGLE_CALENDAR
 import com.vbecerra.armarioia.datos.Catalogos
+import com.vbecerra.armarioia.ui.componentes.Mensaje
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.Tarjeta
@@ -322,7 +323,7 @@ private fun copiar(contexto: Context, texto: String) {
 }
 
 @Composable private fun Aviso(e: EstadoAjustes, tarjeta: String) {
-    e.avisos[tarjeta]?.let { (texto, ok) -> Text(texto, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+    e.avisos[tarjeta]?.let { (texto, ok) -> Mensaje(texto, ok) }
 }
 
 @Composable private fun Segmentado(opciones: List<Pair<String, String>>, valor: String, onElegir: (String) -> Unit) {

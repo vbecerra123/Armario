@@ -84,6 +84,8 @@ data class EstadoPrenda(
     val analizando: Boolean = false,
     val estadoIA: String? = null,
     val iaOk: Boolean = false,
+    // "¿De qué color es?": los colores que ve la IA, escritos (para comparar con los marcados)
+    val coloresIA: List<String> = emptyList(),
     // envío
     val guardando: Boolean = false,
     val eliminando: Boolean = false,
@@ -119,6 +121,27 @@ object ReglasIA {
         aptaLluvia = s.aptaLluvia,
         ocasionIds = s.ocasiones.map { it.id }.toSet(),
     )
+
+    /** "verde oliva", "verde oliva y café", "negro, gris y blanco". */
+    fun textoColores(colores: List<String>): String = when (colores.size) {
+        0 -> ""
+        1 -> colores[0]
+        else -> colores.dropLast(1).joinToString(", ") + " y " + colores.last()
+    }
+
+    fun normalizarColores(colores: List<String>): List<String> =
+        colores.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+
+    /**
+     * Aviso si el color principal marcado no está entre los que ve la IA (útil con daltonismo).
+     * null si no hay nada que comparar o si coincide.
+     */
+    fun avisoColor(marcados: List<String>, ia: List<String>): String? {
+        val principal = marcados.firstOrNull()?.trim()?.lowercase(Locale.ROOT) ?: return null
+        val vistos = normalizarColores(ia)
+        if (vistos.isEmpty() || principal in vistos) return null
+        return "Marcaste $principal como color principal, pero la IA ve ${textoColores(vistos)}. Revísalo antes de guardar."
+    }
 
     fun textoListo(s: SugerenciaIA): String =
         "Datos sugeridos${if (s.confianza < 0.6) " con baja confianza" else ""}: " +
@@ -170,7 +193,8 @@ class PrendaViewModel(
                 if (prendaId == null) repo.tomarBorrador()?.let { b ->
                     _estado.update {
                         ReglasIA.aplicar(it.copy(fotoOriginal = FotoNueva(b.jpeg), usarMejorada = false), b.sugerencia)
-                            .copy(estadoIA = ReglasIA.textoListo(b.sugerencia), iaOk = true)
+                            .copy(estadoIA = ReglasIA.textoListo(b.sugerencia), iaOk = true,
+                                coloresIA = ReglasIA.normalizarColores(b.sugerencia.colores))
                     }
                     if (_estado.value.autoMejorar) mejorarFotoLocal()
                 }
@@ -239,7 +263,7 @@ class PrendaViewModel(
         _estado.update {
             it.copy(fotoOriginal = null, fotoMejorada = null, origenGuardado = false, usarMejorada = true,
                 preparandoFoto = true, mejorando = false, planchando = false, analizando = false,
-                estadoFoto = null, estadoIA = null, iaOk = false, aviso = null)
+                estadoFoto = null, estadoIA = null, iaOk = false, coloresIA = emptyList(), aviso = null)
         }
         trabajoFoto = viewModelScope.launch {
             val jpeg = try {
@@ -340,14 +364,29 @@ class PrendaViewModel(
     }
 
     /** "🪄 Llenar datos con IA" (analizar-prenda): precarga el formulario. No guarda nada hasta Guardar. */
-    fun rellenarConIA() {
+    fun rellenarConIA() = analizarConIA(soloColor = false)
+
+    /** "Que la IA me diga el color": solo dice los colores que ve, sin cambiar lo que la persona marcó. */
+    fun colorConIA() = analizarConIA(soloColor = true)
+
+    /** Marca los colores que vio la IA (el primero queda como principal). */
+    fun usarColoresIA() = cambiar { if (it.coloresIA.isEmpty()) it else it.copy(colores = it.coloresIA) }
+
+    private fun analizarConIA(soloColor: Boolean) {
         if (_estado.value.analizando) return
-        _estado.update { it.copy(analizando = true, estadoIA = "Mirando la prenda…", iaOk = false) }
+        _estado.update {
+            it.copy(analizando = true, iaOk = false,
+                estadoIA = if (soloColor) "Mirando de qué color es…" else "Mirando la prenda…")
+        }
         trabajoIA = viewModelScope.launch {
             try {
                 val fuente = asegurarOriginal() ?: return@launch _estado.update { it.copy(analizando = false, estadoIA = null) }
                 val s = ia.analizar(fotos.reducir(fuente, 768))
-                _estado.update { ReglasIA.aplicar(it, s).copy(analizando = false, estadoIA = ReglasIA.textoListo(s), iaOk = true) }
+                val vistos = ReglasIA.normalizarColores(s.colores)
+                _estado.update {
+                    if (soloColor) it.copy(analizando = false, coloresIA = vistos, iaOk = true, estadoIA = null)
+                    else ReglasIA.aplicar(it, s).copy(analizando = false, estadoIA = ReglasIA.textoListo(s), iaOk = true, coloresIA = vistos)
+                }
             } catch (c: CancellationException) {
                 _estado.update { it.copy(analizando = false) }
                 throw c

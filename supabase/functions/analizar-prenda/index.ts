@@ -9,6 +9,7 @@
 //   NVIDIA_VLM_MODEL_RESPALDO  opcional; ids separados por coma que se prueban en orden si el principal falla
 //                      ("off" = ninguno). NVIDIA retira modelos sin avisar ("Function ... Not found for account").
 //   NVIDIA_BASE_URL    opcional; por defecto https://integrate.api.nvidia.com/v1
+//   LLM_API_KEY / GEMINI_API_KEY  si existe, Gemini (VLM_GEMINI_MODEL) es el último respaldo cuando NVIDIA falla
 //   ANALISIS_POR_DIA   tope por persona en 24 h (por defecto 40), para que nadie gaste el cupo de todos
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 
@@ -18,9 +19,17 @@ const LLAVE = Deno.env.get('NVIDIA_API_KEY')
 const limpiarId = (v?: string) => v?.trim().replace(/^"?model"?\s*:\s*/i, '').replace(/^["'`]+|["'`,]+$/g, '').trim() || undefined
 const MODELO = limpiarId(Deno.env.get('NVIDIA_VLM_MODEL'))
 // Si el principal tarda o falla, se prueban estos en orden. "off" para no usar respaldo.
-const RESPALDO_ENV = Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')?.trim() || 'nvidia/nemotron-3.5-super-vl-120b-a12b,google/gemma-3-4b-it'
+// (google/gemma-3-4b-it ya no existe en NVIDIA: responde 404 "Function ... Not found for account")
+const RESPALDO_ENV = Deno.env.get('NVIDIA_VLM_MODEL_RESPALDO')?.trim() || 'nvidia/nemotron-3.5-super-vl-120b-a12b'
 const RESPALDOS = RESPALDO_ENV === 'off' ? [] : RESPALDO_ENV.split(',').map((v) => limpiarId(v)).filter((v): v is string => !!v)
 const BASE = (Deno.env.get('NVIDIA_BASE_URL') ?? 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
+// Último respaldo, fuera de NVIDIA: Gemini con la llave del asistente (o GEMINI_API_KEY), por su API compatible con OpenAI.
+// NVIDIA a veces cae entero ("content safety screening is temporarily unavailable", 503) y entonces fallan todos sus modelos.
+//   VLM_GEMINI_MODEL  opcional; por defecto gemini-flash-lite-latest ("off" = sin este respaldo)
+const LLAVE_GEMINI = Deno.env.get('GEMINI_API_KEY') ?? Deno.env.get('LLM_API_KEY')
+const MODELO_GEMINI = limpiarId(Deno.env.get('VLM_GEMINI_MODEL')) ?? 'gemini-flash-lite-latest'
+const BASE_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai'
+type Proveedor = { nombre: 'nvidia' | 'gemini'; base: string; llave: string; modelo: string }
 const POR_DIA = Number(Deno.env.get('ANALISIS_POR_DIA') ?? 40)
 const MAX_BASE64 = 2_000_000 // ≈1,5 MB de imagen
 // Tiempos: la web espera 130 s y la función tiene ~150 s en total; entre todos los intentos no pasar de PRESUPUESTO.
@@ -136,17 +145,20 @@ async function reservarUso(cab: Record<string, string>, tipo: string, limite: nu
   return Number(await r.json())
 }
 
-async function preguntar(modelo: string, espera: number, imagen: string, texto: string): Promise<string> {
+async function preguntar(p: Proveedor, espera: number, imagen: string, texto: string): Promise<string> {
+  const modelo = p.modelo
   const inicio = Date.now()
   let r: Response
   try {
-    r = await fetch(`${BASE}/chat/completions`, {
+    r = await fetch(`${p.base}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLAVE}`, Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.llave}`, Accept: 'application/json' },
       body: JSON.stringify({
         model: modelo,
         // los Nemotron piensan antes de responder (lento); para esto no hace falta
         ...(modelo.startsWith('nvidia/nemotron') ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        // Gemini: sin razonamiento largo, para responder rápido
+        ...(p.nombre === 'gemini' ? { reasoning_effort: 'low' } : {}),
         // la imagen antes del texto
         messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: imagen } }, { type: 'text', text: texto }] }],
         temperature: 0.1,
@@ -168,9 +180,13 @@ async function preguntar(modelo: string, espera: number, imagen: string, texto: 
     console.log('modelo', JSON.stringify({ ms: Date.now() - inicio, estado: r.status, modelo: id, error: cuerpo.slice(0, 300) }))
   }
   if (r.status === 429) throw new ErrorHttp(429, 'limite', 'La IA está ocupada, intenta en un minuto.')
-  if (r.status === 401 || r.status === 403) throw new ErrorHttp(500, 'llave_invalida', 'La llave de NVIDIA (NVIDIA_API_KEY) no es válida o venció.')
+  if (r.status === 401 || r.status === 403) {
+    throw new ErrorHttp(500, 'llave_invalida', p.nombre === 'nvidia'
+      ? 'La llave de NVIDIA (NVIDIA_API_KEY) no es válida o venció.'
+      : 'La llave de Gemini (GEMINI_API_KEY o LLM_API_KEY) no es válida.')
+  }
   // sin mostrar el valor del secreto: nunca se devuelve al cliente
-  if (r.status === 404) throw new ErrorHttp(503, 'modelo_invalido', 'Los modelos de IA configurados no están disponibles en NVIDIA ahora. Llena los datos a mano.')
+  if (r.status === 404) throw new ErrorHttp(503, 'modelo_invalido', 'Los modelos de IA configurados no están disponibles ahora. Llena los datos a mano.')
   if (!r.ok) throw new ErrorHttp(502, 'error_modelo', 'La IA no pudo analizar la foto. Llena los datos a mano.')
   const j = JSON.parse(cuerpo)
   const eleccion = j?.choices?.[0]
@@ -190,7 +206,16 @@ Deno.serve(async (req) => {
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
     const apikey = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? ''
     if (!token) throw new ErrorHttp(401, 'sin_sesion', 'Inicia sesión para usar la IA.')
-    if (!LLAVE || !MODELO) throw new ErrorHttp(503, 'sin_llave', 'Rellenar con IA aún no está configurado (faltan NVIDIA_API_KEY o NVIDIA_VLM_MODEL).')
+    // 1.º el modelo principal de NVIDIA, luego sus respaldos, y al final Gemini (otro proveedor)
+    const proveedores: Proveedor[] = []
+    if (LLAVE && MODELO) {
+      const ids = [...new Set([MODELO, ...RESPALDOS])]
+      // sin respaldos ni Gemini: el mismo otra vez
+      if (ids.length === 1 && (!LLAVE_GEMINI || MODELO_GEMINI === 'off')) ids.push(MODELO)
+      for (const id of ids) proveedores.push({ nombre: 'nvidia', base: BASE, llave: LLAVE, modelo: id })
+    }
+    if (LLAVE_GEMINI && MODELO_GEMINI !== 'off') proveedores.push({ nombre: 'gemini', base: BASE_GEMINI, llave: LLAVE_GEMINI, modelo: MODELO_GEMINI })
+    if (!proveedores.length) throw new ErrorHttp(503, 'sin_llave', 'Rellenar con IA aún no está configurado (faltan NVIDIA_API_KEY y NVIDIA_VLM_MODEL, o LLM_API_KEY).')
 
     const cuerpo = await req.json().catch(() => null)
     let imagen = cuerpo?.imagen_base64
@@ -213,22 +238,21 @@ Deno.serve(async (req) => {
     ])
 
     const texto = instrucciones(categorias, ocasiones)
-    // 1.º el modelo principal; si tarda, está ocupado, no existe o responde algo inválido, los respaldos en orden
-    // (sin respaldos: el mismo otra vez). Un modelo retirado responde 404 en ~40 ms, así que probar el siguiente es barato.
-    const modelos = [...new Set([MODELO, ...RESPALDOS])]
-    if (modelos.length === 1) modelos.push(MODELO)
-    const reintentables = new Set(['lento', 'limite', 'error_modelo', 'sin_modelo', 'modelo_invalido'])
+    // Si uno tarda, está ocupado, no existe o responde algo inválido, se prueba el siguiente.
+    // Un modelo retirado responde 404 en ~40 ms, así que probar el siguiente es barato.
+    // Una llave mala de un proveedor no detiene al otro; solo se informa si es el último.
+    const reintentables = new Set(['lento', 'limite', 'error_modelo', 'sin_modelo', 'modelo_invalido', 'llave_invalida'])
     let ultimo = new ErrorHttp(422, 'no_valida', 'La IA no reconoció bien la prenda. Llena los datos a mano.')
     const inicio = Date.now()
-    for (const [i, modelo] of modelos.entries()) {
+    for (const [i, p] of proveedores.entries()) {
       const queda = PRESUPUESTO - (Date.now() - inicio)
       if (queda < 10_000) break
       try {
-        const respuesta = await preguntar(modelo, Math.min(ESPERA_MODELO, queda), imagen, i === 0 ? texto
+        const respuesta = await preguntar(p, Math.min(ESPERA_MODELO, queda), imagen, i === 0 ? texto
           : `${texto}\n\nIMPORTANTE: responde SOLO el JSON y usa exactamente los nombres de las listas.`)
         const sugerencia = validar(extraerJson(respuesta), categorias, ocasiones)
-        if (sugerencia) return responder({ sugerencia, modelo })
-        console.log('respuesta no válida', JSON.stringify({ modelo, respuesta: respuesta.slice(0, 400) }))
+        if (sugerencia) return responder({ sugerencia, modelo: p.modelo })
+        console.log('respuesta no válida', JSON.stringify({ modelo: p.modelo, respuesta: respuesta.slice(0, 400) }))
       } catch (e) {
         if (!(e instanceof ErrorHttp) || !reintentables.has(e.codigo)) throw e
         ultimo = e

@@ -143,7 +143,8 @@ fun ContenidoLogin(
 
                 estado.aviso?.let { aviso ->
                     Text(
-                        aviso.texto,
+                        // Con ícono, no solo con color: el rojo y el morado se confunden con daltonismo.
+                        (if (aviso.esError) "⚠️ " else "✓ ") + aviso.texto,
                         color = if (aviso.esError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

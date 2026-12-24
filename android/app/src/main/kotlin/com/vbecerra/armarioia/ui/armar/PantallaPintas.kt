@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vbecerra.armarioia.datos.Pinta
 import com.vbecerra.armarioia.datos.PrendaDePinta
 import com.vbecerra.armarioia.datos.ReglasPintas
+import com.vbecerra.armarioia.ui.componentes.Mensaje
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.Chip
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
@@ -79,7 +80,7 @@ fun ContenidoPintas(vm: PintasViewModel, onVerCalendario: (String) -> Unit, irAA
                 items(ReglasPintas.FILTROS) { (id, texto) -> Chip(texto, e.filtro == id, { vm.filtro(id) }) }
             }
         }
-        e.mensaje?.let { m -> item { Text(m, color = if (e.mensajeOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) } }
+        e.mensaje?.let { m -> item { Mensaje(m, e.mensajeOk) } }
         when {
             e.cargando -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             e.visibles.isEmpty() -> item {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +42,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -351,11 +352,11 @@ private fun Mes(e: EstadoCalendario, vm: CalendarioViewModel, onElegir: (String)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Punto(MaterialTheme.colorScheme.primary); Text("pinta planeada", style = MaterialTheme.typography.bodySmall)
-            Punto(OLIVA_USADO); Text("pinta usada", style = MaterialTheme.typography.bodySmall)
+            Marca(PLANEADA, MaterialTheme.colorScheme.primary); Text("pinta planeada", style = MaterialTheme.typography.bodySmall)
+            Marca(USADA, OLIVA_USADO); Text("pinta usada", style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Punto(MaterialTheme.colorScheme.tertiary); Text("evento", style = MaterialTheme.typography.bodySmall)
+            Marca(EVENTO, MaterialTheme.colorScheme.tertiary); Text("evento", style = MaterialTheme.typography.bodySmall)
         }
         e.mensaje?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -390,15 +391,27 @@ private fun DiaMes(d: LocalDate, e: EstadoCalendario, modifier: Modifier, onClic
             AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth(0.8f).aspectRatio(3f / 4f).clip(MaterialTheme.shapes.extraSmall))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.heightIn(min = 8.dp).padding(top = 2.dp)) {
-            repeat(minOf(pl, 2)) { Punto(MaterialTheme.colorScheme.primary) }
-            if (us > 0) Punto(OLIVA_USADO)
-            if (eventos > 0) Punto(MaterialTheme.colorScheme.tertiary)
+            repeat(minOf(pl, 2)) { Marca(PLANEADA, MaterialTheme.colorScheme.primary) }
+            if (us > 0) Marca(USADA, OLIVA_USADO)
+            if (eventos > 0) Marca(EVENTO, MaterialTheme.colorScheme.tertiary)
         }
     }
 }
 
+// Cada marca tiene su propia forma, no solo su color: así se distinguen también con daltonismo.
+private const val PLANEADA = "●"
+private const val USADA = "✓"
+private const val EVENTO = "◆"
+
 @Composable
-private fun Punto(color: Color) = Box(Modifier.size(6.dp).background(color, CircleShape))
+private fun Marca(simbolo: String, color: Color) = Text(
+    simbolo,
+    color = color,
+    fontSize = 9.sp,
+    lineHeight = 10.sp,
+    fontWeight = FontWeight.Bold,
+    modifier = Modifier.clearAndSetSemantics { },
+)
 
 /** El día elegido: pintas planeadas, lo que se puso, y armar o elegir una pinta si es hoy o después. */
 @Composable

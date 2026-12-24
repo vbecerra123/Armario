@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.vbecerra.armarioia.ui.componentes.Mensaje
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -92,6 +94,7 @@ import com.vbecerra.armarioia.R
 import com.vbecerra.armarioia.datos.Catalogos
 import com.vbecerra.armarioia.datos.Categoria
 import com.vbecerra.armarioia.datos.Ocasion
+import com.vbecerra.armarioia.ui.componentes.MarcaElegido
 import com.vbecerra.armarioia.ui.componentes.BotonDegradado
 import com.vbecerra.armarioia.ui.componentes.FotoPrenda
 import com.vbecerra.armarioia.ui.theme.ArmarioIATheme
@@ -123,6 +126,8 @@ class AccionesPrenda(
     val mejorar: () -> Unit = {},
     val planchar: () -> Unit = {},
     val rellenar: () -> Unit = {},
+    val colorIA: () -> Unit = {},
+    val usarColoresIA: () -> Unit = {},
     val usarVersion: (Boolean) -> Unit = {},
     val autoMejorar: (Boolean) -> Unit = {},
     val guardar: () -> Unit = {},
@@ -163,6 +168,7 @@ fun PantallaPrenda(prendaId: String?, onCerrar: () -> Unit) {
             },
             elegirFoto = { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             mejorar = vm::mejorarFoto, planchar = vm::plancharConIA, rellenar = vm::rellenarConIA,
+            colorIA = vm::colorConIA, usarColoresIA = vm::usarColoresIA,
             usarVersion = vm::usarVersion, autoMejorar = vm::cambiarAutoMejorar,
             guardar = vm::guardar, eliminar = vm::eliminar, cerrar = onCerrar,
         ),
@@ -238,6 +244,7 @@ fun FormularioPrenda(estado: EstadoPrenda, acciones: AccionesPrenda) {
                     keyboardActions = KeyboardActions(onDone = { acciones.agregarOtroColor() }),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
+                ColoresDeLaIA(estado, acciones.usarColoresIA)
             }
 
             Desplegable("Estampado", estado.estampado, Catalogos.ESTAMPADOS.map { it to it }, acciones.estampado)
@@ -377,6 +384,10 @@ private fun CampoFoto(estado: EstadoPrenda, acciones: AccionesPrenda) {
                     onClick = acciones.rellenar, enabled = !estado.ocupado && !estado.analizando && !estado.preparandoFoto,
                     shape = MaterialTheme.shapes.small,
                 ) { Text("🪄 Llenar datos con IA") }
+                OutlinedButton(
+                    onClick = acciones.colorIA, enabled = !estado.ocupado && !estado.analizando && !estado.preparandoFoto,
+                    shape = MaterialTheme.shapes.small,
+                ) { Text("🎨 Que la IA me diga el color") }
             }
         }
         estado.estadoIA?.let { texto ->
@@ -661,6 +672,24 @@ private fun Seccion(titulo: String, ayuda: String? = null, contenido: @Composabl
     }
 }
 
+/** Los colores que ve la IA, escritos, y un aviso si no coinciden con el principal marcado. */
+@Composable
+private fun ColoresDeLaIA(estado: EstadoPrenda, usar: () -> Unit) {
+    if (estado.coloresIA.isEmpty()) return
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "🎨 La IA ve: ${ReglasIA.textoColores(estado.coloresIA)}",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        ReglasIA.avisoColor(estado.colores, estado.coloresIA)?.let { Mensaje(it, ok = false) }
+        if (estado.colores != estado.coloresIA) {
+            TextButton(onClick = usar, contentPadding = PaddingValues(0.dp)) { Text("Marcar estos colores") }
+        }
+    }
+}
+
 /** `.chip.color` de la web: muestra redonda y nombre; el primero marcado dice "principal". */
 @Composable
 private fun ChipColor(nombre: String, muestra: Color?, marcado: Boolean, principal: Boolean, onClick: () -> Unit) {
@@ -668,12 +697,16 @@ private fun ChipColor(nombre: String, muestra: Color?, marcado: Boolean, princip
         selected = marcado,
         onClick = onClick,
         label = { Text(if (principal) "$nombre · principal" else nombre) },
-        leadingIcon = muestra?.let {
-            {
-                Box(
-                    Modifier.size(16.dp).background(it, CircleShape)
-                        .border(1.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
-                )
+        // ✓ además del color de fondo: el estado marcado no depende solo del color
+        leadingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (marcado) MarcaElegido()
+                muestra?.let {
+                    Box(
+                        Modifier.size(16.dp).background(it, CircleShape)
+                            .border(1.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
+                    )
+                }
             }
         },
         shape = MaterialTheme.shapes.extraLarge,

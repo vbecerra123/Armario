@@ -23,6 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,18 +77,41 @@ fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.()
     )
 }
 
-/** `.chip` de la web: marcado con el color de la marca. */
+/**
+ * `.chip` de la web: marcado con el color de la marca y con ✓, para que no dependa solo del color
+ * (personas daltónicas o con poco contraste en la pantalla).
+ */
 @Composable
 fun Chip(texto: String, marcado: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     FilterChip(
         selected = marcado,
         onClick = onClick,
         label = { Text(texto) },
+        leadingIcon = if (marcado) { { MarcaElegido() } } else null,
         shape = MaterialTheme.shapes.extraLarge,
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
         modifier = modifier,
+    )
+}
+
+/** ✓ de un chip marcado (sin depender de una librería de íconos). */
+@Composable
+fun MarcaElegido() {
+    Text("✓", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clearAndSetSemantics { })
+}
+
+/**
+ * Mensaje de éxito o de error. Lleva ✓ o ⚠️ además del color: el morado y el rojo se parecen
+ * para muchas personas daltónicas, y el lector de pantalla lo anuncia al aparecer.
+ */
+@Composable
+fun Mensaje(texto: String, ok: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        (if (ok) "✓ " else "⚠️ ") + texto,
+        color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
