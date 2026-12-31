@@ -1,6 +1,8 @@
-import { supabase, $, mensaje, traducir, COLORES, montarNav, aviso } from './app.js'
+import { supabase, $, mensaje, traducir, COLORES, montarNav, aviso, hoyBogota } from './app.js'
 import { mejorarFoto, modeloDescargado, cancelarMejora } from './lib/mejorar-foto.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
+import { limpiarPrecio, leerPrecio, textoCostoPorUso, validarFechaCompra, textoColores, normalizarColores, avisoColor } from './lib/reglas.js'
+import { elegirPrendas, cambiarEstado } from './lib/lavanderia.js'
 
 montarNav('armario')
 
@@ -31,6 +33,10 @@ const prefsFoto = { auto: true, liviano: false, ...JSON.parse(localStorage.getIt
 let planchado = 0 // turno del último "Planchar con IA"
 let analisis = 0 // turno del último "Rellenar con IA" (para ignorar respuestas viejas)
 let coloresElegidos = []
+let coloresIA = [] // los colores que vio la IA, escritos (para comparar con los marcados)
+const FILTRO_LAVANDERIA = 'lavanderia'
+/** "La compré: agregarla" (¿Me lo compro?): foto y datos para abrir Agregar prenda ya lleno. */
+const BORRADOR = 'armario.borrador'
 
 const dlg = $('#dlg'), form = $('#form'), msgForm = $('#msg-form')
 
@@ -39,7 +45,7 @@ const { data: { session } } = await supabase.auth.getSession()
 if (!session) location.replace('./index.html')
 else iniciar(session)
 
-if (!GRUPOS.some(([g]) => g === filtro)) filtro = 'todo'
+if (!GRUPOS.some(([g]) => g === filtro) && filtro !== FILTRO_LAVANDERIA) filtro = 'todo'
 
 async function iniciar(session) {
   usuario = session.user
@@ -51,14 +57,16 @@ async function iniciar(session) {
   if (cats.error) return mensaje($('#msg-lista'), `No se pudo cargar el catálogo: ${cats.error.message}`)
   categorias = cats.data; ocasiones = ocs.data ?? []
   $('#sub').textContent = `Hola, ${perfil.data?.apodo || usuario.email}`
-  pintarFiltros(); prepararFormulario()
+  prepararFormulario()
+  $('#btn-ya-lave').addEventListener('click', yaLaveTodo)
   await cargarPrendas()
+  abrirBorrador()
 }
 
 // ------------------------------------------------------------------ lista
 async function cargarPrendas() {
   const { data, error } = await supabase.from('v_prendas')
-    .select('id, nombre, categoria_id, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, favorita, estado, notas, foto_path, ocasiones, veces_usada')
+    .select('id, nombre, categoria_id, categoria, grupo, colores, estampado, formalidad, calidez, apta_lluvia, favorita, estado, notas, foto_path, ocasiones, veces_usada, precio, fecha_compra, ultimo_uso, estado_desde')
     .neq('estado', 'archivada').order('grupo').order('nombre')
   if (error) return mensaje($('#msg-lista'), `No se pudieron cargar tus prendas: ${error.message}`)
   prendas = data
@@ -68,12 +76,20 @@ async function cargarPrendas() {
     const { data: firmadas } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
     for (const f of firmadas ?? []) if (f.signedUrl) urls[f.path] = f.signedUrl
   }
+  // Fase 14: el filtro "En lavandería (n)" solo aparece si hay algo ahí
+  if (filtro === FILTRO_LAVANDERIA && !enLavanderia().length) filtro = 'todo'
+  pintarFiltros()
   pintarGrilla()
 }
 
+const enLavanderia = () => prendas.filter((p) => p.estado === 'lavanderia')
+
 function pintarFiltros() {
   const nav = $('#filtros')
-  for (const [g, nombre] of GRUPOS) {
+  nav.replaceChildren()
+  const n = enLavanderia().length
+  const opciones = n ? [...GRUPOS, [FILTRO_LAVANDERIA, `En lavandería (${n})`]] : GRUPOS
+  for (const [g, nombre] of opciones) {
     const b = document.createElement('button')
     b.type = 'button'; b.className = 'chip'; b.textContent = nombre; b.dataset.grupo = g
     b.setAttribute('aria-pressed', String(g === filtro))
@@ -91,7 +107,8 @@ function pintarFiltros() {
 
 function pintarGrilla() {
   const grilla = $('#grilla')
-  const lista = prendas.filter((p) => filtro === 'todo' || p.grupo === filtro)
+  const lista = filtro === FILTRO_LAVANDERIA ? enLavanderia() : prendas.filter((p) => filtro === 'todo' || p.grupo === filtro)
+  $('#barra-lavanderia').hidden = !(filtro === FILTRO_LAVANDERIA && enLavanderia().length)
   $('#sub').textContent = $('#sub').textContent.split(' · ')[0] + ` · ${prendas.length} prenda${prendas.length === 1 ? '' : 's'}`
   grilla.replaceChildren()
   if (!lista.length) {
@@ -123,7 +140,8 @@ function pintarGrilla() {
     } else {
       marco.classList.add('sin-imagen')
       marco.style.background = COLORES[p.colores?.[0]] ?? 'var(--fondo)'
-      const t = document.createElement('span'); t.textContent = p.categoria; marco.append(t)
+      // el nombre del color escrito, no solo el fondo: sirve también con daltonismo
+      const t = document.createElement('span'); t.textContent = [p.categoria, p.colores?.[0]].filter(Boolean).join(' · '); marco.append(t)
     }
     if (p.estado !== 'disponible') {
       const e = document.createElement('span'); e.className = 'etiqueta'
@@ -239,6 +257,22 @@ function prepararFormulario() {
   }
   $('#btn-mejorar').addEventListener('click', () => procesarFoto(true))
   $('#btn-rellenar').addEventListener('click', () => rellenarConIA())
+  $('#btn-color-ia').addEventListener('click', () => rellenarConIA(true))
+  $('#btn-usar-colores-ia').addEventListener('click', () => {
+    if (!coloresIA.length) return
+    coloresElegidos = [...coloresIA]
+    for (const c of coloresElegidos) if (!COLORES[c] && !$(`#chips-colores [data-color="${CSS.escape(c)}"]`)) $('#chips-colores').append(chipColor(c, null))
+    marcarColores()
+  })
+  // Fase 12: compra (precio y fecha), con el costo por uso
+  $('#btn-compra').addEventListener('click', () => abrirCompra($('#campos-compra').hidden))
+  form.precio.addEventListener('input', () => {
+    const limpio = limpiarPrecio(form.precio.value)
+    if (form.precio.value !== limpio) form.precio.value = limpio
+    textoCosto()
+  })
+  form.fecha_compra.addEventListener('input', () => { $('#btn-quitar-fecha').hidden = !form.fecha_compra.value })
+  $('#btn-quitar-fecha').addEventListener('click', () => { form.fecha_compra.value = ''; $('#btn-quitar-fecha').hidden = true })
   $('#btn-planchar').addEventListener('click', () => plancharConIA())
   $('#op-original').addEventListener('click', () => elegirVersion('original'))
   $('#op-mejorada').addEventListener('click', () => elegirVersion('mejorada'))
@@ -280,13 +314,34 @@ function marcarColores() {
     c.dataset.orden = i === 0 ? 'principal' : ''
   })
   mensaje(msgForm, '')
+  pintarColoresIA()
+}
+
+/** "🎨 La IA ve: …", un aviso si no coincide con el principal marcado y "Marcar estos colores". */
+function pintarColoresIA() {
+  $('#colores-ia').hidden = !coloresIA.length
+  if (!coloresIA.length) return
+  $('#colores-ia-texto').textContent = `🎨 La IA ve: ${textoColores(coloresIA)}`
+  mensaje($('#colores-ia-aviso'), avisoColor(coloresElegidos, coloresIA) ?? '')
+  $('#btn-usar-colores-ia').hidden = coloresElegidos.join('|') === coloresIA.join('|')
+}
+
+function abrirCompra(abierta) {
+  $('#campos-compra').hidden = !abierta
+  $('#btn-compra').setAttribute('aria-expanded', String(abierta))
+  $('#btn-compra').textContent = abierta ? 'Compra (opcional) ▴' : 'Compra (opcional) ▾'
+}
+
+function textoCosto() {
+  $('#txt-costo').textContent = textoCostoPorUso(leerPrecio(form.precio.value), editando?.veces_usada ?? 0) ?? 'Sirve para calcular cuánto te cuesta cada uso.'
 }
 
 function abrir(p) {
   editando = p; analisis++
   reiniciarFoto()
   $('#estado-ia').textContent = ''
-  $('#btn-rellenar').disabled = false; $('#btn-planchar').disabled = false; $('#btn-mejorar').disabled = false; $('#btn-guardar').disabled = false
+  $('#btn-rellenar').disabled = false; $('#btn-color-ia').disabled = false; $('#btn-planchar').disabled = false; $('#btn-mejorar').disabled = false; $('#btn-guardar').disabled = false
+  coloresIA = []
   form.reset(); mensaje(msgForm, '')
   $('#dlg-titulo').textContent = p ? 'Editar prenda' : 'Agregar prenda'
   form.querySelectorAll('.solo-editar').forEach((el) => (el.hidden = !p))
@@ -299,6 +354,12 @@ function abrir(p) {
   form.favorita.checked = !!p?.favorita
   form.estado.value = p?.estado ?? 'disponible'
   form.notas.value = p?.notas ?? ''
+  form.precio.value = p?.precio != null ? String(p.precio) : ''
+  form.fecha_compra.value = p?.fecha_compra ?? ''
+  form.fecha_compra.max = hoyBogota()
+  $('#btn-quitar-fecha').hidden = !p?.fecha_compra
+  abrirCompra(!!(p?.precio != null || p?.fecha_compra))
+  textoCosto()
   coloresElegidos = [...(p?.colores ?? [])]
   for (const c of coloresElegidos) if (!COLORES[c] && !$(`#chips-colores [data-color="${CSS.escape(c)}"]`)) $('#chips-colores').append(chipColor(c, null))
   marcarColores()
@@ -363,6 +424,7 @@ async function elegirFoto(input) {
   if (!archivo) return
   try {
     reiniciarFoto()
+    coloresIA = []; pintarColoresIA() // eran de la foto anterior
     fotoOriginal = await aJpeg(await reducir(archivo))
     elegirVersion('original')
     mostrarFoto()
@@ -427,16 +489,19 @@ async function procesarFoto(conIA = false) {
   }
 }
 
-/** "Rellenar con IA": manda la foto a analizar-prenda y precarga el formulario. No guarda nada. */
-async function rellenarConIA() {
+/**
+ * "Rellenar con IA": manda la foto a analizar-prenda y precarga el formulario. No guarda nada.
+ * Con soloColor ("🎨 Que la IA me diga el color") solo dice los colores que ve, sin cambiar lo que marcaste.
+ */
+async function rellenarConIA(soloColor = false) {
   const turno = ++analisis
-  const estado = $('#estado-ia'), boton = $('#btn-rellenar')
+  const estado = $('#estado-ia'), botones = [$('#btn-rellenar'), $('#btn-color-ia')]
   try {
     let fuente = fotoOriginal ?? fotoNueva
     if (!fuente && editando?.foto_path) fuente = await (await fetch(urls[editando.foto_path])).blob()
     if (!fuente) return
-    boton.disabled = true
-    estado.className = 'ayuda'; estado.textContent = 'Mirando la prenda…'
+    botones.forEach((b) => (b.disabled = true))
+    estado.className = 'ayuda'; estado.textContent = soloColor ? 'Mirando de qué color es…' : 'Mirando la prenda…'
     const imagen = await aDataUrl(await aJpeg(await reducir(fuente, LADO_IA)))
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
@@ -449,15 +514,75 @@ async function rellenarConIA() {
     const cuerpo = await r.json().catch(() => null)
     if (turno !== analisis || !dlg.open) return // se cerró el formulario o se eligió otra foto
     if (!r.ok || !cuerpo?.sugerencia) throw new Error(cuerpo?.error || 'La IA no pudo analizar la foto. Llena los datos a mano.')
-    aplicarSugerencia(cuerpo.sugerencia)
-    estado.className = 'ayuda ia-ok'
     const s = cuerpo.sugerencia
-    estado.textContent = `Datos sugeridos${s.confianza < 0.6 ? ' con baja confianza' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`
+    coloresIA = normalizarColores(s.colores)
+    if (soloColor) {
+      estado.className = 'ayuda'; estado.textContent = ''
+      pintarColoresIA()
+      return
+    }
+    aplicarSugerencia(s)
+    estado.className = 'ayuda ia-ok'
+    estado.textContent = textoListo(s)
   } catch (err) {
     if (turno !== analisis) return
     estado.className = 'ayuda'; estado.textContent = err.message
   } finally {
-    if (turno === analisis) boton.disabled = false
+    if (turno === analisis) botones.forEach((b) => (b.disabled = false))
+  }
+}
+
+const textoListo = (s) => `Datos sugeridos${s.confianza < 0.6 ? ' con baja confianza' : ''}: ${s.categoria} · ${s.colores.join(', ')} · ${s.estampado}. Revísalos abajo antes de guardar.`
+
+/**
+ * "La compré: agregarla" desde ¿Me lo compro?: abre Agregar prenda con la foto y los datos ya listos,
+ * sin volver a llamar a la IA. El borrador se usa una sola vez.
+ */
+async function abrirBorrador() {
+  let b = null
+  try { b = JSON.parse(sessionStorage.getItem(BORRADOR) || 'null') } catch { /* nada */ }
+  sessionStorage.removeItem(BORRADOR)
+  if (!b?.foto || !b?.sugerencia) {
+    // "Ya la compré: agregarla" desde la lista de deseos: abre Agregar prenda vacío
+    if (new URLSearchParams(location.search).has('agregar')) {
+      const url = new URL(location.href); url.searchParams.delete('agregar'); history.replaceState(null, '', url)
+      abrir(null)
+    }
+    return
+  }
+  abrir(null)
+  try {
+    fotoOriginal = await (await fetch(b.foto)).blob()
+    elegirVersion('original')
+    mostrarFoto()
+  } catch { /* sin foto: igual quedan los datos */ }
+  aplicarSugerencia(b.sugerencia)
+  coloresIA = normalizarColores(b.sugerencia.colores)
+  pintarColoresIA()
+  $('#estado-ia').className = 'ayuda ia-ok'; $('#estado-ia').textContent = textoListo(b.sugerencia)
+  if (fotoOriginal && prefsFoto.auto) procesarFoto()
+}
+
+/** "Ya lavé todo": las que marques vuelven a estar disponibles para tus sugerencias. */
+async function yaLaveTodo() {
+  const lista = enLavanderia()
+  if (!lista.length) return
+  const ids = await elegirPrendas({
+    titulo: 'Ya lavé todo', texto: 'Las que marques vuelven a estar disponibles para tus sugerencias.',
+    boton: 'Volver a disponibles', prendas: lista, marcadas: lista.map((p) => p.id),
+  })
+  if (!ids?.length) return
+  const b = $('#btn-ya-lave'); b.disabled = true; b.textContent = 'Actualizando…'
+  try {
+    await cambiarEstado(ids, 'disponible')
+    filtro = 'todo'
+    const url = new URL(location.href); url.searchParams.delete('tipo'); history.replaceState(null, '', url)
+    mensaje($('#msg-lista'), '')
+    await cargarPrendas()
+  } catch (e) {
+    mensaje($('#msg-lista'), `No pude actualizar tus prendas: ${traducir(e.message)}`)
+  } finally {
+    b.disabled = false; b.textContent = 'Ya lavé todo'
   }
 }
 
@@ -565,6 +690,8 @@ async function guardar(e) {
   if (!nombre) return mensaje(msgForm, 'Ponle un nombre a la prenda.')
   if (!form.categoria.value) return mensaje(msgForm, 'Elige el tipo de prenda.')
   if (!coloresElegidos.length) return mensaje(msgForm, 'Marca al menos un color.')
+  const errorFecha = validarFechaCompra(form.fecha_compra.value || null, hoyBogota())
+  if (errorFecha) return mensaje(msgForm, errorFecha)
 
   const boton = $('#btn-guardar'); boton.disabled = true; boton.textContent = 'Guardando…'
   const id = editando?.id ?? crypto.randomUUID()
@@ -579,6 +706,7 @@ async function guardar(e) {
       nombre, categoria_id: Number(form.categoria.value), colores: coloresElegidos,
       estampado: form.estampado.value, formalidad: Number(form.formalidad.value), calidez: Number(form.calidez.value),
       apta_lluvia: form.apta_lluvia.checked, favorita: form.favorita.checked, notas: form.notas.value.trim() || null,
+      precio: leerPrecio(form.precio.value), fecha_compra: form.fecha_compra.value || null,
       ...(rutaNueva ? { foto_path: rutaNueva } : {}),
       ...(editando ? { estado: form.estado.value } : {}),
     }

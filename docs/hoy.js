@@ -1,7 +1,11 @@
-import { supabase, $, mensaje, traducir, montarNav } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav, registrarPuestaHoy, firmar, alVolverAVer, COLORES } from './app.js'
 
 montarNav('hoy')
 import { generarCombinaciones } from './lib/motor.js'
+import { fechaCorta, textoRacha, marcadasPorDefecto, sumarDias } from './lib/reglas.js'
+import { elegirPrendas, cambiarEstado } from './lib/lavanderia.js'
+import { resumenRetos } from './lib/retos.js'
+import { botonCompartir } from './lib/compartir.js'
 import { cargarEstilo } from './lib/estilo.js'
 import { pronostico, geocodificar } from './lib/clima.js'
 import { PLANES, usarCuentaGoogleDe, googleConectado, tieneTokenGoogle, eventosGoogle, planDelDia, etiquetaEvento } from './lib/calendario.js'
@@ -14,6 +18,10 @@ let usuario, perfil, armario = [], urls = {}, clima = null, dia = null
 let animo = null, plan = null
 let candidatos = [], mostrados = new Set(), rechazando = null
 let ubicacionActual, intentoUbicacion
+let olvidada = null // Fase 12: una prenda olvidada para darle una oportunidad
+const POSPUESTAS = 'armario.olvidadas-pospuestas' // { id: 'AAAA-MM-DD' hasta cuando no se vuelve a ofrecer }
+const ORDEN_CAPA = { base: 0, abrigo: 1, calzado: 2, accesorio: 3 }
+const OUTFIT_HOY = 'id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre, grupo)))'
 
 const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
 
@@ -45,12 +53,16 @@ async function iniciar(u) {
     if (dia.ciudad_destino) { $('#viajo').checked = true; $('#campo-ciudad').hidden = false; $('#ciudad').value = dia.ciudad_destino }
   }
 
-  mostrarPlaneada()
+  mostrarLoDeHoy()
+  cargarOlvidada()
+  cargarRacha()
   mostrarEventos()
+  // Al volver a la pestaña: lo de hoy pudo cambiar en otra pantalla (Armar, Mis pintas, el calendario, la app o Claude).
+  alVolverAVer(() => { mostrarLoDeHoy(); cargarOlvidada(); cargarRacha() })
 
   $('#viajo').addEventListener('change', () => { $('#campo-ciudad').hidden = !$('#viajo').checked })
   $('#ciudad').addEventListener('change', () => cargarClima())
-  $('#btn-sugerir').addEventListener('click', sugerir)
+  $('#btn-sugerir').addEventListener('click', () => sugerir())
   $('#btn-copiar').addEventListener('click', copiarMensaje)
   $('#motivo-cancelar').addEventListener('click', () => $('#dlg-motivo').close())
   $('#motivo-ok').addEventListener('click', guardarRechazo)
@@ -146,7 +158,8 @@ function obtenerUbicacionActual() {
 }
 
 // ------------------------------------------------------------------ sugerencias
-async function sugerir() {
+/** incluir: "Sugerirme con ella" (una prenda olvidada que debe ir en todas las propuestas). */
+async function sugerir(incluir = null) {
   if (!plan) return mensaje($('#msg-dia'), 'Cuéntame qué vas a hacer hoy para elegir bien.')
   const boton = $('#btn-sugerir'); boton.disabled = true; boton.textContent = 'Pensando…'
   try {
@@ -185,6 +198,7 @@ async function sugerir() {
       ocasion, formalidad, temperatura, probLluvia, fecha: hoy,
       coloresEvitar: perfil.colores_evitar ?? [], cantidad: 9,
       estilo: estilo ?? undefined,
+      ...(incluir ? { incluirPrendaId: incluir } : {}),
     })
     mostrados = new Set()
     pintarSugerencias()
@@ -230,12 +244,16 @@ function tarjetaOutfit(c, idx) {
   }
   const por = document.createElement('p'); por.className = 'razones'
   por.textContent = c.razones.length ? `Por qué funciona: ${c.razones.join(', ')}.` : 'Combinación equilibrada para tu día.'
+  // Fase 15: compartir la pinta (collage de las fotos)
+  const piezas = c.prendas.map((p) => ({ ...p, foto_path: armario.find((x) => x.id === p.id)?.foto_path ?? null, colores: p.colores ?? [] }))
+  const compartir = botonCompartir({ titulo: plan ?? 'Mi pinta de hoy', prendas: piezas, urls })
+  const filaCompartir = document.createElement('div'); filaCompartir.className = 'fila-botones'; filaCompartir.append(compartir.boton)
   const acciones = document.createElement('div'); acciones.className = 'fila acciones'
   const si = boton('Me lo pongo', 'primario', () => aceptar(c, idx, t))
   const otra = boton('Otra opción', 'secundario', () => { mostrados.add(idx); pintarSugerencias() })
   const no = boton('No me gusta', 'secundario', () => { rechazando = { c, idx }; $('#chips-motivo').querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', 'false')); $('#motivo-otro').value = ''; $('#dlg-motivo').showModal() })
   acciones.append(si, otra, no)
-  t.append(fotos, por, acciones)
+  t.append(fotos, por, filaCompartir, compartir.error, acciones)
   return t
 }
 
@@ -263,10 +281,28 @@ async function aceptar(c, idx, tarjeta) {
     r = await supabase.from('usos').insert({ outfit_id, dia_id: dia.id, fecha: hoy })
     if (r.error) throw r.error
     tarjeta.querySelector('.acciones').replaceChildren(Object.assign(document.createElement('p'), { className: 'msg ok', textContent: '¡Listo! Lo guardé en tu historial. Que te vaya bien hoy.' }))
+    tarjeta.querySelectorAll('.fila-botones button').forEach((b) => (b.disabled = false)) // Compartir sigue activo
+    alRegistrarPuesta()
+    preguntarLavanderia(c.prendas.map((p) => ({ id: p.id, nombre: p.nombre, grupo: p.grupo })))
   } catch (e) {
     tarjeta.querySelectorAll('button').forEach((b) => (b.disabled = false))
     alert(traducir(e.message))
   }
+}
+
+/** Después de registrar una pinta aquí: cambian lo de hoy, la racha y quizá la prenda olvidada. */
+function alRegistrarPuesta() { mostrarLoDeHoy(); cargarOlvidada(); cargarRacha() }
+
+/** Fase 14: "¿Algo va para lavar?" → esas prendas pasan a la lavandería y no se sugieren hasta lavarlas. */
+async function preguntarLavanderia(prendas) {
+  if (!prendas.length) return
+  const ids = await elegirPrendas({
+    titulo: '¿Algo va para lavar?',
+    texto: 'Lo que marques pasa a la lavandería y no te lo sugiero hasta que lo laves.',
+    boton: 'Mandar a lavar', prendas, marcadas: marcadasPorDefecto(prendas),
+  })
+  if (!ids?.length) return
+  try { await cambiarEstado(ids, 'lavanderia'); mensaje($('#msg-dia'), '') } catch (e) { mensaje($('#msg-dia'), traducir(e.message)) }
 }
 
 async function guardarRechazo() {
@@ -305,54 +341,145 @@ async function copiarMensaje() {
   catch (_) { mensaje($('#msg-copiar'), mensajeClaude(), 'ok') }
 }
 
-// ------------------------------------------------------------------ calendario
-/** Si en el calendario dejó lista una pinta para hoy, la muestra arriba. */
-async function mostrarPlaneada() {
-  const { data, error } = await supabase.from('pintas_planeadas')
-    .select('id, momento, outfits(id, nombre, vista_path, outfit_prendas(capa, prendas(id, nombre, colores, foto_path, categorias(nombre))))')
-    .eq('fecha', hoy).order('creado')
-  if (error || !data?.length) return // sin migración o sin nada planeado: no se muestra
-  const rutas = data.flatMap((x) => [x.outfits?.vista_path, ...(x.outfits?.outfit_prendas ?? []).map((op) => op.prendas?.foto_path)]).filter(Boolean)
-  const firmadas = {}
-  if (rutas.length) {
-    const { data: f } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 3600)
-    for (const x of f ?? []) if (x.signedUrl) firmadas[x.path] = x.signedUrl
+// ------------------------------------------------------------------ lo de hoy
+const prendasDe = (o) => (o?.outfit_prendas ?? []).filter((op) => op.prendas)
+  .sort((a, b) => (ORDEN_CAPA[a.capa] ?? 9) - (ORDEN_CAPA[b.capa] ?? 9))
+  .map(({ prendas: p }) => ({ ...p, categoria: p.categorias?.nombre ?? '', grupo: p.categorias?.grupo ?? '' }))
+
+function figuraPrenda(p, firmadas) {
+  const fig = document.createElement('figure')
+  if (p.foto_path && firmadas[p.foto_path]) fig.append(Object.assign(document.createElement('img'), { src: firmadas[p.foto_path], alt: p.nombre, loading: 'lazy' }))
+  else {
+    const s = Object.assign(document.createElement('div'), { className: 'sin-imagen-mini', textContent: [p.categoria, p.colores?.[0]].filter(Boolean).join(' · ') })
+    s.style.background = COLORES[p.colores?.[0]] ?? ''
+    fig.append(s)
   }
-  const { data: puestas } = await supabase.from('usos').select('outfit_id').eq('fecha', hoy)
-  const caja = $('#planeada')
-  caja.replaceChildren(Object.assign(document.createElement('h2'), { textContent: data.length === 1 ? 'Tu pinta lista para hoy' : 'Tus pintas listas para hoy' }))
-  for (const x of data) {
-    const o = x.outfits
-    if (!o) continue
-    const art = document.createElement('div'); art.className = 'pinta-dia'
-    const h = document.createElement('h4'); h.textContent = x.momento || o.nombre
-    const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
-    for (const op of o.outfit_prendas ?? []) {
-      const p = op.prendas; if (!p) continue
-      const fig = document.createElement('figure')
-      if (p.foto_path && firmadas[p.foto_path]) fig.append(Object.assign(document.createElement('img'), { src: firmadas[p.foto_path], alt: p.nombre, loading: 'lazy' }))
-      else fig.append(Object.assign(document.createElement('div'), { className: 'sin-imagen-mini', textContent: p.categorias?.nombre ?? '' }))
-      fig.append(Object.assign(document.createElement('figcaption'), { textContent: p.nombre }))
-      fotos.append(fig)
+  fig.append(Object.assign(document.createElement('figcaption'), { textContent: p.nombre }))
+  return fig
+}
+
+let turnoHoy = 0
+/**
+ * Lo planeado para hoy en el calendario y lo que ya te pusiste, venga de la pantalla que venga
+ * (Armar, Mis pintas, el calendario, la app o Claude). Lo puesto sin planear sale como "Lo que te pusiste hoy".
+ */
+async function mostrarLoDeHoy() {
+  const yo = ++turnoHoy
+  const [pl, pu] = await Promise.all([
+    supabase.from('pintas_planeadas').select(`id, momento, outfits(${OUTFIT_HOY})`).eq('fecha', hoy).order('creado'),
+    supabase.from('usos').select(`id, outfits(${OUTFIT_HOY})`).eq('fecha', hoy).order('creado'),
+  ])
+  if (yo !== turnoHoy || (pl.error && pu.error)) return // sin red: se queda lo que ya se mostraba
+  const planeadas = (pl.data ?? []).filter((x) => x.outfits)
+  const puestas = (pu.data ?? []).filter((x) => x.outfits)
+  const idsPuestas = new Set(puestas.map((x) => x.outfits.id))
+  const idsPlaneadas = new Set(planeadas.map((x) => x.outfits.id))
+  const sinPlan = puestas.filter((x, i, a) => !idsPlaneadas.has(x.outfits.id) && a.findIndex((y) => y.outfits.id === x.outfits.id) === i)
+  // se firman de nuevo: las URLs duran una hora y Hoy puede quedar abierta todo el día
+  const firmadas = await firmar([...planeadas, ...puestas].flatMap((x) => [x.outfits.vista_path, ...prendasDe(x.outfits).map((p) => p.foto_path)]))
+  if (yo !== turnoHoy) return
+
+  const caja = $('#de-hoy')
+  caja.replaceChildren()
+  caja.hidden = !planeadas.length && !sinPlan.length
+  if (caja.hidden) return
+  if (planeadas.length) {
+    caja.append(Object.assign(document.createElement('h2'), { textContent: planeadas.length === 1 ? 'Tu pinta lista para hoy' : 'Tus pintas listas para hoy' }))
+    for (const x of planeadas) caja.append(pintaPlaneada(x, firmadas, idsPuestas.has(x.outfits.id)))
+  }
+  if (sinPlan.length) {
+    caja.append(Object.assign(document.createElement(planeadas.length ? 'h3' : 'h2'), { className: planeadas.length ? 'sub-dia' : '', textContent: 'Lo que te pusiste hoy' }))
+    for (const x of sinPlan) {
+      const o = x.outfits
+      const art = document.createElement('div'); art.className = 'pinta-dia'
+      if (o.nombre) art.append(Object.assign(document.createElement('h4'), { textContent: o.nombre }))
+      const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
+      fotos.append(...prendasDe(o).map((p) => figuraPrenda(p, firmadas)))
+      art.append(fotos, Object.assign(document.createElement('p'), { className: 'msg ok', textContent: 'Quedó en tu historial' }))
+      caja.append(art)
     }
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'primario'
-    const ya = (puestas ?? []).some((u) => u.outfit_id === o.id)
-    b.textContent = ya ? '✓ Ya la registraste hoy' : 'Me la pongo'
-    b.disabled = ya
-    b.addEventListener('click', async () => {
-      b.disabled = true
-      const { error: e } = await supabase.from('usos').insert({ outfit_id: o.id, fecha: hoy, dia_id: dia?.id ?? null })
-      if (e) { b.disabled = false; return mensaje($('#msg-dia'), traducir(e.message)) }
-      b.textContent = '✓ ¡Que te vaya bien!'
-    })
-    if (o.vista_path && firmadas[o.vista_path]) {
-      art.append(h, Object.assign(document.createElement('img'), { className: 'vista-ia-sola', src: firmadas[o.vista_path], alt: 'Cómo se ve la pinta' }), fotos, b)
-    } else art.append(h, fotos, b)
-    caja.append(art)
   }
-  const a = Object.assign(document.createElement('a'), { href: `./calendario.html?dia=${hoy}`, className: 'enlace', textContent: 'Ver en el calendario →' })
-  caja.append(a)
-  caja.hidden = false
+  caja.append(Object.assign(document.createElement('a'), { href: `./calendario.html?dia=${hoy}`, className: 'enlace', textContent: 'Ver en el calendario →' }))
+}
+
+function pintaPlaneada(x, firmadas, ya) {
+  const o = x.outfits
+  const art = document.createElement('div'); art.className = 'pinta-dia'
+  const h = document.createElement('h4'); h.textContent = x.momento || o.nombre
+  const prendas = prendasDe(o)
+  const fotos = document.createElement('div'); fotos.className = 'fotos-outfit'
+  fotos.append(...prendas.map((p) => figuraPrenda(p, firmadas)))
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'primario'
+  b.textContent = ya ? '✓ Ya la registraste hoy' : 'Me la pongo'
+  b.disabled = ya
+  b.addEventListener('click', async () => {
+    b.disabled = true
+    let nueva
+    try { nueva = await registrarPuestaHoy(o.id, dia?.id ?? null) } catch (e) { b.disabled = false; return mensaje($('#msg-dia'), traducir(e.message)) }
+    // Si ya la habías registrado en otra pantalla, no se cuenta dos veces ni se pregunta por la lavandería.
+    b.textContent = nueva ? '✓ ¡Que te vaya bien!' : '✓ Ya la registraste hoy'
+    alRegistrarPuesta()
+    if (nueva) preguntarLavanderia(prendas.map((p) => ({ id: p.id, nombre: p.nombre, grupo: p.grupo })))
+  })
+  art.append(h)
+  if (o.vista_path && firmadas[o.vista_path]) art.append(Object.assign(document.createElement('img'), { className: 'vista-ia-sola', src: firmadas[o.vista_path], alt: 'Cómo se ve la pinta' }))
+  art.append(fotos, b)
+  return art
+}
+
+// ------------------------------------------------------------------ prenda olvidada (Fase 12)
+function leerPospuestas() {
+  try { return JSON.parse(localStorage.getItem(POSPUESTAS) || '{}') } catch { return {} }
+}
+
+/** La prenda olvidada más antigua que no se pospuso con "Ahora no". */
+async function cargarOlvidada() {
+  const { data, error } = await supabase.rpc('prendas_olvidadas', { dias: 60, limite: 10 })
+  if (error) return // sin red o sin migración: se queda la que había
+  const pospuestas = leerPospuestas()
+  olvidada = (data ?? []).find((p) => !(pospuestas[p.id] >= hoy)) ?? null
+  const caja = $('#olvidada')
+  caja.hidden = !olvidada
+  if (!olvidada) return
+  const p = olvidada
+  const firmadas = await firmar([p.foto_path])
+  caja.replaceChildren()
+  const fila = document.createElement('div'); fila.className = 'olvidada-fila'
+  const marco = document.createElement('div'); marco.className = 'olvidada-foto'
+  if (p.foto_path && firmadas[p.foto_path]) marco.append(Object.assign(document.createElement('img'), { src: firmadas[p.foto_path], alt: p.nombre }))
+  else { marco.textContent = [p.categoria, p.colores?.[0]].filter(Boolean).join(' · '); marco.style.background = COLORES[p.colores?.[0]] ?? '' }
+  const texto = document.createElement('div')
+  texto.append(
+    Object.assign(document.createElement('h2'), { textContent: `¿Hoy le damos una oportunidad a tu ${p.nombre.charAt(0).toLowerCase() + p.nombre.slice(1)}?` }),
+    Object.assign(document.createElement('p'), { className: 'sub', textContent: p.ultimo_uso ? `La usaste por última vez el ${fechaCorta(p.ultimo_uso)}.` : 'Todavía no la has usado.' }),
+  )
+  fila.append(marco, texto)
+  const botones = document.createElement('div'); botones.className = 'fila-botones'
+  const con = boton('Sugerirme con ella', 'secundario', () => {
+    // si no eligió plan, se usa "Día normal"
+    if (!plan) { plan = 'Día normal'; marcar('#chips-plan', plan) }
+    sugerir(p.id)
+  })
+  const no = boton('Ahora no', 'enlace', () => {
+    // no se vuelve a ofrecer en 7 días (y de paso se limpian las que ya vencieron)
+    const vigentes = Object.fromEntries(Object.entries(leerPospuestas()).filter(([id, hasta]) => hasta >= hoy && id !== p.id))
+    localStorage.setItem(POSPUESTAS, JSON.stringify({ ...vigentes, [p.id]: sumarDias(hoy, 7) }))
+    olvidada = null; caja.hidden = true
+  })
+  botones.append(con, no)
+  caja.append(fila, botones)
+}
+
+// ------------------------------------------------------------------ racha y reto (Fase 17)
+async function cargarRacha() {
+  let r
+  try { r = await resumenRetos() } catch { return }
+  const textoReto = r.activo?.estado === 'activo' ? r.progreso?.texto : null
+  const caja = $('#racha')
+  caja.hidden = !(r.racha > 0 || textoReto)
+  caja.replaceChildren()
+  if (r.racha > 0) caja.append(Object.assign(document.createElement('p'), { className: 'racha', textContent: textoRacha(r.racha) }))
+  if (textoReto) caja.append(Object.assign(document.createElement('p'), { className: 'ayuda', textContent: `Tu reto: ${textoReto}` }))
 }
 
 /** Con Google Calendar conectado (y permiso vigente en esta pestaña), muestra los eventos de hoy y sugiere el plan. */

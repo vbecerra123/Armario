@@ -3,6 +3,74 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
 export const URL_MCP = `${SUPABASE_URL}/functions/v1/mcp`
+export const BUCKET = 'prendas'
+
+/** Fecha de hoy en Bogotá (como la app y la base), AAAA-MM-DD. */
+export const hoyBogota = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+
+/** Sesión o, si no hay, de vuelta al inicio. Devuelve el usuario (o null mientras redirige). */
+export async function exigirSesion() {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) { location.replace('./index.html'); return null }
+  return session.user
+}
+
+/** URLs firmadas (1 hora) de las fotos: { ruta: url }. Sin error si falla: las fotos salen como muestra de color. */
+export async function firmar(rutas) {
+  const unicas = [...new Set(rutas.filter(Boolean))]
+  if (!unicas.length) return {}
+  const { data } = await supabase.storage.from(BUCKET).createSignedUrls(unicas, 3600)
+  return Object.fromEntries((data ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]))
+}
+
+/**
+ * Llama a una función del servidor (armar, maleta, analizar-prenda…). Las funciones responden
+ * { error } con el mensaje ya en español (tope diario, IA ocupada…); si no, se usa `falla`.
+ */
+export async function llamarFuncion(nombre, cuerpo, { falla = 'Algo salió mal. Intenta de nuevo.', sinRed = 'No pude conectarme. Revisa tu internet.', espera = 130_000 } = {}) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Tu sesión venció. Vuelve a entrar.')
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/${nombre}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
+    body: JSON.stringify(cuerpo),
+    signal: AbortSignal.timeout(espera),
+  }).catch((e) => { throw new Error(e?.name === 'TimeoutError' ? 'La IA tardó demasiado. Intenta de nuevo.' : sinRed) })
+  const datos = await r.json().catch(() => null)
+  if (!r.ok || !datos) throw new Error(datos?.error || falla)
+  return datos
+}
+
+/**
+ * "Me la pongo hoy" desde cualquier pantalla (Hoy, Armar, Mis pintas, Calendario): un solo lugar escribe en `usos`.
+ * Si esa pinta ya quedó registrada hoy no se repite, porque cada fila suma `veces_usada` a sus prendas.
+ * Devuelve false si ya estaba registrada (registrarPuestaHoy en la app).
+ */
+export async function registrarPuestaHoy(outfitId, diaId = null) {
+  const fecha = hoyBogota()
+  const ya = await supabase.from('usos').select('id').eq('outfit_id', outfitId).eq('fecha', fecha).limit(1)
+  if (ya.error) throw ya.error
+  if (ya.data?.length) return false
+  const { error } = await supabase.from('usos').insert({ outfit_id: outfitId, fecha, ...(diaId ? { dia_id: diaId } : {}) })
+  if (error) throw error
+  return true
+}
+
+/**
+ * Al volver a la pestaña (desde otra app o pestaña) lo de hoy pudo cambiar: se llama a `alVolver`.
+ * Si pasó la medianoche con la página abierta, se recarga entera (el día de ayer ya no sirve).
+ */
+export function alVolverAVer(alVolver) {
+  const dia = hoyBogota()
+  const revisar = () => {
+    if (document.visibilityState !== 'visible') return
+    if (hoyBogota() !== dia) return location.reload()
+    alVolver()
+  }
+  document.addEventListener('visibilitychange', revisar)
+  // al volver con "atrás" el navegador puede mostrar la página guardada en memoria
+  addEventListener('pageshow', (e) => { if (e.persisted) revisar() })
+}
 
 export const $ = (sel, raiz = document) => raiz.querySelector(sel)
 
@@ -57,10 +125,11 @@ const ICONOS = {
   calendario: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.5h2"/>',
   armario: '<path d="M12 4a2 2 0 0 1 2 2c0 1-1 1.5-2 2.2V9l8.5 6.3a1.5 1.5 0 0 1-.9 2.7H4.4a1.5 1.5 0 0 1-.9-2.7L12 9"/>',
   armar: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/>',
+  mas: '<rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="6" height="6" rx="1.2"/><rect x="14" y="14" width="6" height="6" rx="1.2"/>',
   asistente: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 }
-// Las mismas 5 pestañas de la app; el Asistente se abre con el botón de arriba (como en la app).
+// Las mismas 5 pestañas de la app; el Asistente y "Más" se abren con los botones de arriba (como en la app).
 const SECCIONES = [['hoy', 'Hoy', './hoy.html'], ['calendario', 'Calendario', './calendario.html'], ['armar', 'Armar', './armar.html'], ['armario', 'Armario', './armario.html'], ['ajustes', 'Ajustes', './ajustes.html']]
 
 /** Percha minimalista de la marca (ic_marca_percha en la app). */
@@ -82,6 +151,7 @@ export function montarNav(actual) {
       <nav class="nav-app" aria-label="Secciones">
         ${SECCIONES.map(([id, nombre, url]) => `<a href="${url}" ${id === actual ? 'aria-current="page"' : ''}>${icono(id)}<span>${nombre}</span></a>`).join('')}
       </nav>
+      <a class="boton-asistente" href="./mas.html" aria-label="Más herramientas" title="Más" ${actual === 'mas' ? 'aria-current="page"' : ''}>${icono('mas')}</a>
       <a class="boton-asistente" href="./asistente.html" aria-label="Asistente" title="Asistente" ${actual === 'asistente' ? 'aria-current="page"' : ''}>${icono('asistente')}</a>
     </div>`
   document.body.prepend(cab)

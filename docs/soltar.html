@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Política básica: sin plugins, sin cambiar la base de los enlaces y los formularios solo a esta web -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armario IA · ¿Las sueltas?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <meta name="theme-color" content="#F6F4ED" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191B17" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body class="pagina-armario">
+  <main class="ancho">
+    <a class="enlace volver" href="./mas.html">← Más</a>
+    <header class="barra">
+      <div>
+        <h1>¿Las sueltas?</h1>
+        <p class="sub">Prendas que no usas hace más de 6 meses. Liberar espacio te ayuda a vestir mejor con lo que sí usas.</p>
+      </div>
+    </header>
+    <p class="msg" id="msg" hidden></p>
+    <div id="lista" aria-live="polite"><p class="cargando">Buscando…</p></div>
+  </main>
+  <script type="module" src="./soltar.js"></script>
+</body>
+</html>

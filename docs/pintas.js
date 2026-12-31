@@ -1,7 +1,7 @@
 // "Mis pintas": las pintas que armaste, marcaste como favoritas o ya te pusiste.
 // Desde aquí se marcan/desmarcan favoritas, se renombran, se registran como "me la pongo hoy" o se eliminan.
 // Arriba muestra en palabras lo que la app aprendió de ellas (lib/estilo.js).
-import { supabase, $, mensaje, traducir, montarNav, COLORES } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav, COLORES, registrarPuestaHoy } from './app.js'
 import { aprenderEstilo } from './lib/motor.js'
 import { pesoPinta, describirEstilo } from './lib/estilo.js'
 import { esFecha, fechaLarga, planearPinta } from './lib/calendario.js'
@@ -187,10 +187,11 @@ async function cambiarFavorita(o, b) {
 
 async function ponerHoy(o, b) {
   b.disabled = true
-  const { error } = await supabase.from('usos').insert({ outfit_id: o.id, fecha: hoy })
-  if (error) { b.disabled = false; return mensaje($('#msg'), traducir(error.message)) }
-  o.usos.push({ fecha: hoy })
-  mensaje($('#msg'), '¡Listo! Quedó en tu historial. Que te vaya bien hoy.', 'ok')
+  // Si ya la habías registrado hoy (en Hoy o en el calendario), no se cuenta dos veces.
+  let nueva
+  try { nueva = await registrarPuestaHoy(o.id) } catch (e) { b.disabled = false; return mensaje($('#msg'), traducir(e.message)) }
+  if (!o.usos.some((u) => u.fecha === hoy)) o.usos.push({ fecha: hoy })
+  mensaje($('#msg'), nueva ? '¡Listo! Quedó en tu historial. Que te vaya bien hoy.' : 'Ya la tenías registrada hoy.', 'ok')
   pintar()
 }
 

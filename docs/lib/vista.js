@@ -4,6 +4,7 @@
 // (<usuario>/pintas/<outfit>.jpg) y lo deja en outfits.vista_path para no generarlo otra vez.
 import { supabase } from '../app.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config.js'
+import { botonCompartir } from './compartir.js'
 
 const BUCKET = 'prendas'
 export const MODOS_VISTA = [['maniqui', 'En maniquí'], ['mujer', 'Puesta · mujer'], ['hombre', 'Puesta · hombre'], ['junta', 'Juntas']]
@@ -11,8 +12,8 @@ const ORDEN = { abrigo: 0, superior: 1, completo: 1, inferior: 2, calzado: 3, ac
 const LADO = 500
 let modoPreferido = localStorage.getItem('armario-vista-modo') || 'maniqui'
 
-/** Collage con las fotos en orden de lectura. Devuelve { dataUrl, piezas } (piezas = lo que va al prompt). */
-async function armarCollage(prendas, urls) {
+/** Collage con las fotos en orden de lectura. Devuelve { lienzo, piezas } (piezas = lo que va al prompt). */
+export async function collage(prendas, urls) {
   const orden = [...prendas].sort((a, b) => (ORDEN[a.grupo] ?? 9) - (ORDEN[b.grupo] ?? 9))
   const imagenes = await Promise.all(orden.map(async (p) => {
     const url = p.foto_path && urls[p.foto_path]
@@ -40,6 +41,11 @@ async function armarCollage(prendas, urls) {
     ...conFoto.map(({ p }) => ({ rol: p.grupo, nombre: p.nombre, colores: p.colores ?? [], en_collage: true })),
     ...orden.filter((p) => !conFoto.some((x) => x.p === p)).map((p) => ({ rol: p.grupo, nombre: p.nombre, colores: p.colores ?? [], en_collage: false })),
   ]
+  return { lienzo, piezas }
+}
+
+async function armarCollage(prendas, urls) {
+  const { lienzo, piezas } = await collage(prendas, urls)
   return { dataUrl: lienzo.toDataURL('image/jpeg', 0.88), piezas }
 }
 
@@ -69,7 +75,8 @@ export async function generarVista({ outfitId, usuarioId, prendas, urls, modo })
 
 /**
  * Bloque "Ver cómo se ve" dentro de `caja`: la imagen (si ya existe), el modo y el botón.
- * opciones: { prendas, urls, usuarioId, vistaUrl?, asegurarOutfit: () => Promise<outfitId>, alGenerar?(ruta, url) }
+ * opciones: { prendas, urls, usuarioId, vistaUrl?, asegurarOutfit: () => Promise<outfitId>, alGenerar?(ruta, url), titulo? }
+ * Trae también el botón "Compartir" (Fase 15): la imagen de IA si existe; si no, el collage de las fotos.
  */
 export function montarVista(caja, opciones) {
   caja.replaceChildren()
@@ -105,7 +112,7 @@ export function montarVista(caja, opciones) {
     try {
       const outfitId = await opciones.asegurarOutfit()
       const { ruta, url } = await generarVista({ outfitId, usuarioId: opciones.usuarioId, prendas, urls: opciones.urls, modo: modoPreferido })
-      img.src = url; figura.hidden = false
+      img.src = url; figura.hidden = false; vistaActual = url
       estado.hidden = true
       boton.textContent = 'Generar otra vez'
       opciones.alGenerar?.(ruta, url)
@@ -114,7 +121,9 @@ export function montarVista(caja, opciones) {
     } finally { boton.disabled = false }
   })
 
+  let vistaActual = opciones.vistaUrl ?? null
+  const compartir = botonCompartir({ titulo: opciones.titulo ?? 'Mi pinta', prendas, urls: opciones.urls, vistaUrl: () => vistaActual })
   const fila = document.createElement('div'); fila.className = 'fila-botones'
-  fila.append(boton)
-  caja.append(figura, modos, fila, estado)
+  fila.append(boton, compartir.boton)
+  caja.append(figura, modos, fila, estado, compartir.error)
 }

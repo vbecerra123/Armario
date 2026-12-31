@@ -2,7 +2,7 @@
 // En cada paso se ordenan primero las que mejor combinan con lo ya elegido (armonía de color del motor).
 // Al final: la pinta completa, un análisis con reglas (colores, estampados, formalidad, clima, lluvia)
 // y la opinión del asistente de IA. Se puede registrar como "me la pongo hoy" o guardar como favorita.
-import { supabase, $, mensaje, traducir, montarNav, COLORES } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav, COLORES, registrarPuestaHoy } from './app.js'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js'
 import { armonia, abrigoNecesario, gustoPinta, CHOQUES } from './lib/motor.js'
 import { cargarEstilo, describirEstilo } from './lib/estilo.js'
@@ -419,9 +419,9 @@ async function guardar(ponerHoy) {
   try {
     const id = await crearOutfit()
     if (ponerHoy) {
-      const r = await supabase.from('usos').insert({ outfit_id: id, fecha: hoy })
-      if (r.error) throw r.error
-      mensaje($('#msg-final'), '¡Listo! Quedó en tu historial y en Mis pintas. Que te vaya bien hoy.', 'ok')
+      // si ya la habías registrado hoy (en otra pantalla), no se cuenta dos veces
+      const nueva = await registrarPuestaHoy(id)
+      mensaje($('#msg-final'), nueva ? '¡Listo! Quedó en tu historial y en Mis pintas. Que te vaya bien hoy.' : 'Ya la tenías registrada hoy.', 'ok')
     } else {
       const r = await supabase.from('outfits').update({ favorito: true }).eq('id', id)
       if (r.error) throw r.error

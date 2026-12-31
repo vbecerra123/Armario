@@ -148,6 +148,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .separador::before, .separador::after { content: ""; flex: 1; border-top: 1px solid var(--borde); }
 .msg { font-size: .9rem; margin: 0 0 12px; font-weight: 500; }
 .msg.error { color: var(--error); } .msg.ok { color: var(--ok); }
+/* Con ícono además del color: el rojo y el morado se confunden con daltonismo (Mensaje en la app). */
+.msg.ok:not(:empty)::before { content: "✓ "; } .msg.error:not(:empty)::before { content: "⚠️ "; }
 .fila { display: flex; gap: 10px; margin-top: 16px; } .fila > * { flex: 1; margin-bottom: 0; }
 .caja { background: color-mix(in srgb, var(--a1) 7%, transparent); border: 1px dashed color-mix(in srgb, var(--a1) 35%, transparent);
   border-radius: 14px; padding: 12px 14px; margin: 12px 0; font-size: .92rem; }
@@ -212,6 +214,8 @@ main.ancho { max-width: 1000px; margin: 0 auto; border: 0; background: transpare
   color: var(--texto); font-size: .88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .chip:hover { border-color: color-mix(in srgb, var(--a1) 45%, transparent); }
 .chip[aria-pressed="true"] { background: var(--a1); border-color: transparent; color: var(--acento-texto); }
+/* ✓ además del color de fondo: el estado marcado no depende solo del color (MarcaElegido en la app) */
+.chip[aria-pressed="true"]::before { content: "✓"; font-weight: 800; }
 .chip.color i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); display: inline-block; }
 .chip.color[data-orden="principal"]::after { content: "principal"; font-size: .7rem; opacity: .85; }
 
@@ -369,7 +373,7 @@ body.pagina-chat { padding-bottom: 0; }
   transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
 .aviso.visible { transform: translate(-50%, 0); }
 .aviso[data-tipo="ok"]::before { content: "✓ "; color: var(--ok); }
-.aviso[data-tipo="error"] { color: var(--error); }
+.aviso[data-tipo="error"] { color: var(--error); } .aviso[data-tipo="error"]::before { content: "⚠️ "; }
 
 /* ---------- animaciones ---------- */
 @keyframes entrar { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -481,10 +485,11 @@ body.pagina-chat { padding-bottom: 0; }
 .dia-mes[aria-pressed="true"] { background: color-mix(in srgb, var(--a1) 16%, var(--fondo)); color: var(--texto); }
 .dia-mes[aria-pressed="true"] .num { color: var(--texto); font-weight: 800; }
 .puntos { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; min-height: 6px; }
-.punto { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.punto.evento { background: var(--a3); }
-.punto.pinta { background: var(--a1); }
-.punto.usada { background: #718064; }
+/* Cada marca tiene su propia forma, no solo su color: así se distinguen también con daltonismo. */
+.punto { display: inline-block; font-size: 9px; line-height: 10px; font-weight: 700; }
+.punto.evento { color: var(--a3); } .punto.evento::before { content: '◆'; }
+.punto.pinta { color: var(--a1); } .punto.pinta::before { content: '●'; }
+.punto.usada { color: #718064; } .punto.usada::before { content: '✓'; }
 .leyenda { margin: 10px 0 0; color: var(--suave); }
 .leyenda .punto { vertical-align: 1px; margin-left: 4px; }
 .titulo-dia { text-transform: capitalize; }
@@ -500,7 +505,7 @@ body.pagina-chat { padding-bottom: 0; }
 .pinta-dia { padding: 12px; border-radius: 14px; background: var(--fondo); display: flex; flex-direction: column; gap: 10px; }
 .pinta-dia h4 { margin: 0; font-size: .95rem; }
 .pinta-dia .fotos-outfit { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
-#planeada .pinta-dia { margin-bottom: 10px; }
+#de-hoy .pinta-dia { margin-bottom: 10px; }
 .acciones-dia { flex-wrap: wrap; }
 .planear { flex-direction: column; gap: 6px; }
 .planear .fila-botones { margin-top: 0; }
@@ -541,3 +546,97 @@ body.pagina-chat { padding-bottom: 0; }
 /* ---------- Nueva categoría ---------- */
 .crear-categoria { margin-top: 6px; }
 #dlg-categoria .chips { margin-top: 4px; }
+
+/* =====================================================================
+   Fases 12 a 18 (como la app): Más, cifras, ¿Me lo compro?, deseos, lavandería,
+   compartir, viajes, retos, ¿Las sueltas? e historial
+   ===================================================================== */
+.destacado { color: var(--a1); font-weight: 600; margin: 4px 0; }
+.volver { display: inline-block; margin-bottom: 4px; text-decoration: none; }
+.ancho-completo { width: 100%; }
+.tarjeta-enlace { display: block; color: inherit; text-decoration: none; }
+.tarjeta-enlace:hover { border-color: color-mix(in srgb, var(--a1) 45%, var(--borde)); }
+.tarjeta-enlace p { margin: 2px 0; }
+.titulo-reto { font: 700 1.05rem/1.3 var(--serif); margin: 0 0 6px; }
+
+/* Más */
+.lista-mas { display: flex; flex-direction: column; gap: 8px; }
+.grupo-mas { font-weight: 700; font-size: .82rem; line-height: 1.2; color: var(--a1); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+.fila-mas { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px; background: var(--tarjeta);
+  border: 1px solid var(--borde); color: var(--texto); text-decoration: none; }
+.fila-mas:hover { border-color: color-mix(in srgb, var(--a1) 45%, var(--borde)); }
+.fila-mas .ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 1.2rem;
+  background: color-mix(in srgb, var(--a1) 16%, var(--fondo)); }
+.fila-mas .textos { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.fila-mas small { color: var(--suave); font-size: .82rem; }
+.fila-mas .flecha { color: var(--suave); font-size: 1.5rem; }
+
+/* Hoy: prenda olvidada y racha */
+.olvidada-fila { display: flex; gap: 12px; align-items: center; }
+.olvidada-fila h2 { font-size: 1.1rem; margin: 0 0 4px; }
+.olvidada-fila .sub { margin: 0; font-size: .88rem; }
+.olvidada-foto { flex: none; width: 64px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--fondo-2);
+  display: grid; place-items: center; font-size: .65rem; font-weight: 600; text-align: center; color: #292D26; padding: 2px; }
+.olvidada-foto img { width: 100%; height: 100%; object-fit: cover; }
+#racha .racha { color: var(--a1); font-weight: 600; margin: 0; }
+#racha .ayuda { margin: 4px 0 0; }
+
+/* Barras de progreso y cifras */
+.barra-progreso { height: 10px; border-radius: 999px; background: var(--fondo-2); overflow: hidden; margin: 8px 0; flex: 1; }
+.barra-progreso span { display: block; height: 100%; background: var(--a1); border-radius: 999px; }
+.cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cifras strong { display: block; font: 700 1.6rem/1.2 var(--serif); color: var(--a1); }
+.cifras small { color: var(--suave); font-size: .82rem; }
+.fila-miniaturas { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.fila-miniaturas figure { flex: none; width: 96px; margin: 0; }
+.fila-miniaturas img, .fila-miniaturas .sin-imagen-mini { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--fondo-2); display: block; }
+.fila-miniaturas figcaption { font-size: .75rem; margin-top: 4px; line-height: 1.25; }
+.fila-miniaturas small { color: var(--suave); }
+.fila-prenda { display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.fila-prenda > div:last-child { flex: 1; min-width: 0; }
+.fila-prenda p { margin: 2px 0; }
+.mini { flex: none; width: 44px; height: 58px; border-radius: 8px; overflow: hidden; background: var(--fondo-2);
+  display: grid; place-items: center; font-size: .6rem; font-weight: 600; text-align: center; color: #292D26; }
+.mini.grande { width: 64px; height: 84px; }
+.mini img { width: 100%; height: 100%; object-fit: cover; }
+.fila-color { display: flex; align-items: center; gap: 10px; }
+.fila-color i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); }
+.fila-color .nombre { width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hueco { padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.hueco:last-child { border-bottom: 0; }
+.hueco p { margin: 2px 0; }
+
+/* ¿Me lo compro? y deseos */
+.foto-tienda { display: block; width: 100%; max-height: 280px; object-fit: contain; border-radius: 14px; background: var(--catalogo); margin-bottom: 10px; }
+.veredicto { color: var(--a1); }
+.razones-lista { margin: 6px 0 0; padding-left: 20px; color: var(--suave); }
+.pinta-compra { margin-bottom: 10px; }
+.acciones-compra { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.acciones-compra .enlace { text-align: center; }
+.vacio-lista { margin: 12px 0; }
+.con-prefijo { display: flex; align-items: center; gap: 8px; }
+.con-prefijo > span { font-weight: 600; color: var(--suave); }
+.con-prefijo input { flex: 1; }
+
+/* Formulario de prenda: compra y colores que ve la IA */
+.compra { margin: 6px 0 10px; }
+.fila-fecha { display: flex; align-items: flex-end; gap: 10px; }
+.fila-fecha label { flex: 1; }
+.colores-ia { margin-top: 8px; }
+.colores-ia-texto { font-weight: 600; margin: 0 0 4px; }
+.colores-ia .msg { margin-bottom: 4px; }
+
+/* Viajes */
+.fechas-viaje { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fila-empacar { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.fila-empacar input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--a1); }
+.fila-empacar > div:nth-child(3) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fila-empacar small { color: var(--suave); font-size: .75rem; }
+.lista-agregar { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
+.opcion-lista { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--borde); padding: 12px 4px; color: var(--texto); font-weight: 500; }
+.opcion-lista:hover { color: var(--a1); }
+
+/* Historial */
+.pinta-historial h2 { font-size: 1.05rem; margin-bottom: 2px; }
+.pinta-historial .sub { margin-bottom: 10px; }
+.pinta-historial .fotos-outfit { grid-template-columns: repeat(auto-fill, minmax(64px, 76px)); }

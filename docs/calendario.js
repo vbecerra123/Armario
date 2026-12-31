@@ -1,6 +1,6 @@
 // Calendario: un mes con tus eventos de Google Calendar (si lo conectas), las pintas planeadas
 // y las que ya te pusiste. Al tocar un día se ve el detalle y se puede armar o elegir la pinta para ese día.
-import { supabase, $, mensaje, traducir, montarNav, COLORES } from './app.js'
+import { supabase, $, mensaje, traducir, montarNav, COLORES, registrarPuestaHoy, alVolverAVer } from './app.js'
 import {
   hoyISO, fechaLarga, esFecha, sumarDias, planDeEvento, etiquetaEvento,
   usarCuentaGoogleDe, googleConfigurado, googleConectado, tieneTokenGoogle, precargarGoogle, conectarGoogle, desconectarGoogle, eventosGoogle,
@@ -34,8 +34,11 @@ else {
   $('#mes-despues').addEventListener('click', () => moverMes(1))
   $('#semana-actualizar').addEventListener('click', cargarSemana)
   precargarGoogle().catch(() => {})
-  cargar()
+  // Abierto para un día concreto (desde Hoy, Armar o Viajes): se baja hasta su detalle, como en la app.
+  cargar().then(() => { if (pedido && matchMedia('(max-width: 760px)').matches) $('#dia').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
   cargarSemana()
+  // Al volver a la pestaña: lo de hoy pudo cambiar en otra pantalla (Mis pintas, Viajes, la app…).
+  alVolverAVer(() => cargar())
 }
 
 // ------------------------------------------------------------------ próximos 7 días
@@ -215,7 +218,8 @@ function pintarMes(desde, hasta) {
       for (let i = 0; i < cuantos; i++) puntos.append(Object.assign(document.createElement('span'), { className: `punto ${clase}` }))
     }
     b.append(n)
-    const plan = planeadas.find((x) => x.fecha === f)
+    // la miniatura: la primera pinta planeada; si no había nada planeado, la última que te pusiste ese día
+    const plan = planeadas.find((x) => x.fecha === f && x.outfits) ?? usadas.filter((x) => x.fecha === f && x.outfits).at(-1)
     const foto = plan && (urls[plan.outfits?.vista_path] ?? urls[prendasDe(plan.outfits).find((q) => urls[q.foto_path])?.foto_path])
     if (foto) { const im = document.createElement('img'); im.className = 'mini-pinta'; im.src = foto; im.alt = ''; b.append(im) }
     b.append(puntos)
@@ -372,8 +376,8 @@ function boton(texto, clase, fn) {
 
 async function ponerHoy(outfitId, b) {
   b.disabled = true
-  const { error } = await supabase.from('usos').insert({ outfit_id: outfitId, fecha: hoy })
-  if (error) { b.disabled = false; return mensaje($('#msg'), traducir(error.message)) }
+  // si ya estaba registrada hoy no se repite; al recargar sale "✓ Puesta hoy"
+  try { await registrarPuestaHoy(outfitId) } catch (e) { b.disabled = false; return mensaje($('#msg'), traducir(e.message)) }
   cargar()
 }
 

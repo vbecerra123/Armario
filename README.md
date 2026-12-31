@@ -20,6 +20,14 @@ armario-app/
     ├── armario.html        tus prendas con fotos
     ├── asistente.html      chat con el asistente (sin salir de la web)
     ├── ajustes.html        perfil, colores, apariencia, conector, cuenta y datos
+    ├── mas.html            "Más": las herramientas de abajo, en un solo lugar (ícono de arriba)
+    ├── estadisticas.html   tu armario en números, costo por uso y lo que le falta
+    ├── comprar.html        ¿Me lo compro? (foto de la tienda → cómo va con tu armario)
+    ├── deseos.html         lista de deseos
+    ├── soltar.html         ¿Las sueltas? (prendas sin usar en 6 meses)
+    ├── historial.html      lo que te has puesto, día por día
+    ├── viajes.html, viaje.html  maletas para viajes
+    ├── retos.html          retos y rachas
     ├── oauth/consent.html  pantalla "Permitir" que ve la persona al conectar Claude
     ├── app.js, estilos.css
     └── config.js           ← aquí van la URL y la llave pública de tu proyecto

@@ -23,6 +23,9 @@
     </header>
 
     <nav class="filtros" id="filtros" aria-label="Filtrar por tipo"></nav>
+    <div class="fila-botones" id="barra-lavanderia" hidden>
+      <button type="button" class="secundario" id="btn-ya-lave">Ya lavé todo</button>
+    </div>
     <p class="msg" id="msg-lista" hidden></p>
     <section class="grilla" id="grilla" aria-live="polite"></section>
   </main>
@@ -50,6 +53,7 @@
           <button type="button" class="secundario" id="btn-mejorar">Mejorar con IA</button>
           <button type="button" class="secundario" id="btn-planchar">👔 Planchar con IA</button>
           <button type="button" class="secundario" id="btn-rellenar">🪄 Llenar datos con IA</button>
+          <button type="button" class="secundario" id="btn-color-ia">🎨 Que la IA me diga el color</button>
         </div>
         <p class="ayuda" id="estado-ia" aria-live="polite"></p>
         <div class="fila-botones">
@@ -75,6 +79,12 @@
         <legend>Colores <span class="ayuda">(el primero que marques es el principal)</span></legend>
         <div class="chips" id="chips-colores"></div>
         <input name="otro_color" autocomplete="off" aria-label="Otro color" placeholder="Otro color (escríbelo y pulsa Enter)…">
+        <!-- los colores que ve la IA, escritos, y un aviso si no coinciden con el principal (útil con daltonismo) -->
+        <div class="colores-ia" id="colores-ia" hidden>
+          <p class="colores-ia-texto" id="colores-ia-texto" aria-live="polite"></p>
+          <p class="msg error" id="colores-ia-aviso" hidden></p>
+          <button type="button" class="enlace" id="btn-usar-colores-ia">Marcar estos colores</button>
+        </div>
       </fieldset>
 
       <label>Estampado
@@ -109,6 +119,21 @@
       </label>
 
       <label>Notas<input name="notas" maxlength="300" autocomplete="off" placeholder="Opcional…"></label>
+
+      <!-- Compra (opcional): precio y fecha, para el costo por uso -->
+      <div class="compra">
+        <button type="button" class="enlace" id="btn-compra" aria-expanded="false" aria-controls="campos-compra">Compra (opcional) ▾</button>
+        <div id="campos-compra" hidden>
+          <label>Precio
+            <span class="con-prefijo"><span aria-hidden="true">$</span><input name="precio" inputmode="numeric" autocomplete="off" placeholder="Ej. 120000"></span>
+          </label>
+          <p class="ayuda" id="txt-costo" aria-live="polite">Sirve para calcular cuánto te cuesta cada uso.</p>
+          <div class="fila-fecha">
+            <label>Fecha de compra<input type="date" name="fecha_compra"></label>
+            <button type="button" class="enlace" id="btn-quitar-fecha" hidden>Quitar</button>
+          </div>
+        </div>
+      </div>
 
       <p class="msg" id="msg-form" hidden></p>
       <div class="fila">
